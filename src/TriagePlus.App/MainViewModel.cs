@@ -96,6 +96,8 @@ internal sealed class FindingItem(Finding finding)
 
     public string? Detail { get; } = finding.Detail;
 
+    public bool HasDetail => !string.IsNullOrWhiteSpace(Detail);
+
     public Brush Brush { get; } = (Brush)Application.Current.Resources[finding.Severity switch
     {
         Core.Reporting.Severity.Critical => "CriticalBrush",
@@ -298,7 +300,7 @@ internal sealed class MainViewModel : ObservableObject
             ProgressValue = 100;
             var critical = Result.Document.Findings.Count(f => f.Severity == Severity.Critical);
             var warnings = Result.Document.Findings.Count(f => f.Severity == Severity.Warning);
-            Status = $"Done in {Format.Duration(Result.Document.Duration)}: {critical} critical, {warnings} warnings. Report saved to {Result.Folder}";
+            Status = $"Done in {Format.Duration(Result.Document.Duration)}: {critical} critical, {warnings} warning{(warnings == 1 ? string.Empty : "s")}. Report saved to {Result.Folder}";
         }
         catch (OperationCanceledException)
         {

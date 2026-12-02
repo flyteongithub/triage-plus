@@ -94,7 +94,11 @@ internal sealed partial class NetworkCollector : Collector
         await ctx.TryAsync("Wi-Fi", async () =>
         {
             var wlan = await ctx.RunAsync("netsh.exe", "wlan show interfaces", TimeSpan.FromSeconds(20));
-            if (wlan.Output.Contains("SSID", StringComparison.OrdinalIgnoreCase) || wlan.Output.Contains("Signal", StringComparison.OrdinalIgnoreCase))
+            if (wlan.Output.Contains("location permission", StringComparison.OrdinalIgnoreCase))
+            {
+                s.Note("Wi-Fi details: Windows 11 only shares them when Location is on (Settings > Privacy & security > Location).");
+            }
+            else if (wlan.Output.Contains("SSID", StringComparison.OrdinalIgnoreCase) || wlan.Output.Contains("Signal", StringComparison.OrdinalIgnoreCase))
             {
                 s.Heading("Wi-Fi");
                 s.Code(wlan.Output, 40);

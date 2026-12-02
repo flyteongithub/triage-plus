@@ -47,7 +47,8 @@ internal sealed class SoftwareCollector : Collector
 
     private static async Task WindowsUpdate(CollectorContext ctx)
     {
-        var history = await Sta.Run(() =>
+        // A broken Windows Update can hang this API, so give up on it rather than lose the whole section.
+        var query = Sta.Run(() =>
         {
             var type = Type.GetTypeFromProgID("Microsoft.Update.Session") ?? throw new InvalidOperationException("Windows Update API not available");
             dynamic session = Activator.CreateInstance(type)!;
@@ -71,6 +72,14 @@ internal sealed class SoftwareCollector : Collector
 
         var s = ctx.Section;
         s.Heading("Windows Update history (newest first)");
+        if (await Task.WhenAny(query, Task.Delay(TimeSpan.FromSeconds(45), ctx.Token)) != query)
+        {
+            s.Note("Windows Update didn't answer within 45 seconds. That on its own suggests Windows Update is stuck or broken.");
+            ctx.Finding(Severity.Warning, "Updates", "Windows Update isn't responding", "Its history couldn't be read within 45 seconds.");
+            return;
+        }
+
+        var history = await query;
         var shown = history.Where(h => h.Title.Length > 0).OrderByDescending(h => h.Date).ToList();
         s.Table(
             ["Date", "Update", "Result", "Error"],

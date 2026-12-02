@@ -185,21 +185,24 @@
                         <TextBlock DockPanel.Dock="Top" Text="{Binding FindingsHeader}" Style="{StaticResource SectionText}" Margin="0,0,0,8" />
                         <TextBlock DockPanel.Dock="Top" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
                                    Text="Automatic checks: leads, not conclusions. The full evidence is in the report." />
-                        <ListBox ItemsSource="{Binding Findings}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" BorderThickness="0" Background="Transparent">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel Margin="0,2">
-                                        <Border DockPanel.Dock="Left" Background="{Binding Brush}" CornerRadius="4" Padding="6,1" Margin="0,2,10,0" VerticalAlignment="Top" MinWidth="70">
-                                            <TextBlock Text="{Binding Severity}" Foreground="White" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                        </Border>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource CaptionText}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Findings}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,0,8,10">
+                                            <Border DockPanel.Dock="Left" Background="{Binding Brush}" CornerRadius="4" Padding="6,1" Margin="0,2,10,0" VerticalAlignment="Top" Width="72">
+                                                <TextBlock Text="{Binding Severity}" Foreground="White" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource CaptionText}"
+                                                           Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </DockPanel>
                 </Grid>
             </Border>

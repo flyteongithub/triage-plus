@@ -83,7 +83,7 @@ internal static partial class Native
         Put(24, SpecificDataSize); // data offset, relative to the specific data block
         Put(28, ProtocolDataLength);
 
-        if (!DeviceIoControl(handle, IoctlStorageQueryProperty, buffer, buffer.Length, buffer, buffer.Length, out var returned, IntPtr.Zero))
+        if (!DeviceIoControl(handle, IoctlStorageQueryProperty, buffer, buffer.Length, buffer, buffer.Length, out _, IntPtr.Zero))
         {
             throw new Win32Exception(Marshal.GetLastWin32Error());
         }
@@ -92,7 +92,7 @@ internal static partial class Native
         var dataOffset = BitConverter.ToInt32(buffer, 8 + 16);
         var dataLength = BitConverter.ToInt32(buffer, 8 + 20);
         var start = 8 + dataOffset;
-        if (dataLength < 200 || start + dataLength > returned)
+        if (dataLength < 200 || start + Math.Min(dataLength, ProtocolDataLength) > buffer.Length)
         {
             throw new InvalidOperationException($"Drive returned an unexpected health log ({dataLength} bytes).");
         }
