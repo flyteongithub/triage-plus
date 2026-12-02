@@ -1,11 +1,10 @@
 name: CI
 
 # One workflow: test, build both .exe files, run a real collection and render the window on a
-# Windows runner. Pushing a v* tag (or publishing a release for one) also publishes the .exe files.
+# Windows runner. When you publish a GitHub release it also attaches the .exe files to it.
 on:
   push:
     branches: ['**']
-    tags: ['v*']
   pull_request:
   release:
     types: [published]
@@ -34,7 +33,7 @@ jobs:
       - name: Publish x64 and ARM64
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.1.0' }
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.1.0' }
           foreach ($rid in 'win-x64', 'win-arm64') {
             dotnet publish src/TriagePlus.App/TriagePlus.App.csproj `
               --configuration Release --runtime $rid --self-contained `
@@ -101,21 +100,7 @@ jobs:
             ${{ runner.temp }}/reports
             ${{ runner.temp }}/ui/*.png
 
-      - name: Publish the release
-        if: github.ref_type == 'tag'
+      - name: Attach to the release
+        if: github.event_name == 'release'
         shell: pwsh
-        run: |
-          $tag = $env:GITHUB_REF_NAME
-          $files = (Get-ChildItem TriagePlus-*.exe).FullName
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $files --clobber
-          } else {
-            $notes = @(
-              "Download ``TriagePlus-$($tag.TrimStart('v'))-win-x64.exe`` for almost any PC, or ``win-arm64`` for Snapdragon and other ARM laptops. Single file, nothing to install, asks for admin.",
-              '',
-              'Not code-signed yet: if Windows says "Windows protected your PC", click **More info**, then **Run anyway**.'
-            ) -join "`n"
-            gh release create $tag $files --title "Triage+ $($tag.TrimStart('v'))" --notes $notes
-          }
-          exit $LASTEXITCODE
+        run: gh release upload $env:GITHUB_REF_NAME (Get-ChildItem TriagePlus-*.exe).FullName --clobber
