@@ -27,6 +27,9 @@ internal sealed class ProcessorMemoryCollector : Collector
         ctx.Try("Processor", () =>
         {
             var cpus = Wmi.Query("SELECT Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed, CurrentClockSpeed, L2CacheSize, L3CacheSize, SocketDesignation, VirtualizationFirmwareEnabled FROM Win32_Processor");
+
+            // With Hyper-V or Memory Integrity on, Windows itself runs under a hypervisor and the firmware flag reads false.
+            var hypervisor = Wmi.First("SELECT HypervisorPresent FROM Win32_ComputerSystem")?.Bool("HypervisorPresent") == true;
             s.Heading("Processor");
             foreach (var cpu in cpus)
             {
@@ -36,7 +39,7 @@ internal sealed class ProcessorMemoryCollector : Collector
                     ("Base clock", cpu.Int("MaxClockSpeed") is { } max ? $"{max} MHz" : null),
                     ("L2 / L3 cache", $"{Format.Bytes((cpu.Long("L2CacheSize") ?? 0) * 1024.0)} / {Format.Bytes((cpu.Long("L3CacheSize") ?? 0) * 1024.0)}"),
                     ("Socket", cpu.Str("SocketDesignation")),
-                    ("Virtualisation enabled in firmware", cpu.Bool("VirtualizationFirmwareEnabled")));
+                    ("Virtualisation", hypervisor ? "On (Windows is running under Hyper-V / Memory Integrity)" : cpu.Bool("VirtualizationFirmwareEnabled") == true ? "Enabled in firmware" : "Off in firmware"));
             }
 
             var perf = Wmi.TryQuery("SELECT PercentProcessorPerformance FROM Win32_PerfFormattedData_Counters_ProcessorInformation WHERE Name='_Total'", Wmi.Cimv2, out _).FirstOrDefault();
@@ -44,6 +47,26 @@ internal sealed class ProcessorMemoryCollector : Collector
             if (perf?.Int("PercentProcessorPerformance") is { } pct and > 0 && baseClock is > 0)
             {
                 s.Fields(("Current speed", $"{baseClock * pct / 100} MHz ({pct}% of base clock)"));
+            }
+        });
+
+        ctx.Try("Thermal zones", () =>
+        {
+            // Not CPU core sensors (those need a kernel driver), but many laptops report a useful board or CPU-area temperature here.
+            var zones = Wmi.TryQuery("SELECT InstanceName, CurrentTemperature, CriticalTripPoint FROM MSAcpi_ThermalZoneTemperature", Wmi.RootWmi, out _)
+                .Select(z => (Name: z.Str("InstanceName"), Now: Kelvin(z.Long("CurrentTemperature")), Critical: Kelvin(z.Long("CriticalTripPoint"))))
+                .Where(z => z.Now is > 0 and < 120)
+                .ToList();
+            if (zones.Count > 0)
+            {
+                s.Fields(("ACPI thermal zones (not CPU core sensors)", string.Join("; ", zones.Select(z =>
+                    $"{z.Now:0} °C{(z.Critical is > 0 and < 150 ? $" (shuts down at {z.Critical:0} °C)" : string.Empty)}"))));
+                var hot = zones.Where(z => z.Critical is > 0 && z.Now >= z.Critical - 10).ToList();
+                if (hot.Count > 0)
+                {
+                    ctx.Finding(Severity.Warning, "Processor", "Running close to its thermal shutdown point",
+                        $"An ACPI thermal zone reads {hot[0].Now:0} °C with shutdown at {hot[0].Critical:0} °C. Check fans, vents and thermal paste.");
+                }
             }
         });
 
@@ -142,6 +165,9 @@ internal sealed class ProcessorMemoryCollector : Collector
                 sample.OrderByDescending(p => p.WorkingSet).Take(12).Select(Row));
         });
     }
+
+    /// <summary>ACPI reports tenths of a kelvin.</summary>
+    private static double? Kelvin(long? tenths) => tenths is > 0 ? (tenths.Value / 10.0) - 273.15 : null;
 
     private static object?[] Row(ProcessSample p) =>
         [p.Name, p.Instances, Format.Percent(p.Cpu), Format.Bytes(p.WorkingSet), Format.Bytes(p.Private)];

@@ -90,6 +90,12 @@ internal sealed class StorageCollector : Collector
             }
         });
 
+        // Intel RST and some other drivers fake ATA SMART for NVMe drives. The real NVMe log is better, so drop it.
+        foreach (var disk in disks.Where(d => d.Bus == 17))
+        {
+            smart.Remove(disk.Number);
+        }
+
         var nvme = new Dictionary<int, NvmeHealth>();
         foreach (var disk in disks.Where(d => d.Bus == 17 && d.Number >= 0))
         {

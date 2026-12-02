@@ -33,7 +33,7 @@ jobs:
       - name: Publish x64 and ARM64
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.1.0' }
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.2.0' }
           foreach ($rid in 'win-x64', 'win-arm64') {
             dotnet publish src/TriagePlus.App/TriagePlus.App.csproj `
               --configuration Release --runtime $rid --self-contained `

@@ -98,6 +98,12 @@ public static class Format
         var lastWasSpace = false;
         foreach (var c in text)
         {
+            // Windows puts invisible left-to-right marks around dates in some messages.
+            if (c is '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069'))
+            {
+                continue;
+            }
+
             if (char.IsWhiteSpace(c) || char.IsControl(c))
             {
                 if (!lastWasSpace && sb.Length > 0)

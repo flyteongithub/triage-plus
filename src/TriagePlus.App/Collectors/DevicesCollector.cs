@@ -13,6 +13,10 @@ internal sealed class DevicesCollector : Collector
 
     public override string Summary => "Device Manager problems (yellow bangs), third-party drivers";
 
+    /// <summary>Intel dates its INF-only chipset drivers 1968-07-18 on purpose; that isn't a real date.</summary>
+    private static string? DriverDate(System.Management.ManagementBaseObject d) =>
+        d.Date("DriverDate") is { } date ? (date.Year < 1990 ? "(placeholder)" : date.ToString("yyyy-MM-dd")) : null;
+
     public override Task CollectAsync(CollectorContext ctx)
     {
         var s = ctx.Section;
@@ -51,7 +55,7 @@ internal sealed class DevicesCollector : Collector
                 drivers.OrderBy(d => d.Str("DeviceClass")).ThenBy(d => d.Str("DeviceName")).Select(d => new object?[]
                 {
                     d.Str("DeviceName"), d.Str("DeviceClass"), d.Str("DriverProviderName"), d.Str("DriverVersion"),
-                    d.Date("DriverDate")?.ToString("yyyy-MM-dd"), d.Bool("IsSigned"), d.Str("InfName"),
+                    DriverDate(d), d.Bool("IsSigned"), d.Str("InfName"),
                 }));
 
             var thirdParty = drivers
@@ -69,7 +73,7 @@ internal sealed class DevicesCollector : Collector
                 thirdParty.Select(d => new object?[]
                 {
                     d.Str("DeviceName"), d.Str("DeviceClass"), d.Str("DriverProviderName"), d.Str("DriverVersion"),
-                    d.Date("DriverDate")?.ToString("yyyy-MM-dd"), d.Bool("IsSigned"),
+                    DriverDate(d), d.Bool("IsSigned"),
                 }),
                 maxRows: 120);
 

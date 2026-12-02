@@ -81,14 +81,30 @@ internal sealed class SoftwareCollector : Collector
 
         var history = await query;
         var shown = history.Where(h => h.Title.Length > 0).OrderByDescending(h => h.Date).ToList();
+        ctx.WriteCsv("windows-update-history.csv", ["Date", "Update", "Result", "Error"],
+            shown.Select(h => new object?[] { h.Date.ToString("yyyy-MM-dd HH:mm:ss"), h.Title, WindowsNames.UpdateResult(h.Result), h.Result is 4 or 5 ? $"0x{h.HResult:X8}" : null }));
+
+        // Defender definitions install several times a day and Store apps repeat, so hide those and fold repeats.
+        var definitions = shown.Count(h => IsDefinitionUpdate(h.Title));
+        var rows = shown
+            .Where(h => !IsDefinitionUpdate(h.Title))
+            .GroupBy(h => (h.Title, h.Result, Minute: h.Date.ToString("yyyy-MM-dd HH:mm")))
+            .Select(g => (Item: g.First(), Count: g.Count()))
+            .ToList();
         s.Table(
             ["Date", "Update", "Result", "Error"],
-            shown.Select(h => new object?[]
+            rows.Select(r => new object?[]
             {
-                h.Date, h.Title, (h.Operation == 2 ? "Uninstall " : string.Empty) + WindowsNames.UpdateResult(h.Result),
-                h.Result is 4 or 5 ? $"0x{h.HResult:X8}" : null,
+                r.Item.Date, r.Count > 1 ? $"{r.Item.Title} (x{r.Count})" : r.Item.Title,
+                (r.Item.Operation == 2 ? "Uninstall " : string.Empty) + WindowsNames.UpdateResult(r.Item.Result),
+                r.Item.Result is 4 or 5 ? $"0x{r.Item.HResult:X8}" : null,
             }),
-            maxRows: 30);
+            maxRows: 25);
+        if (definitions > 0)
+        {
+            var lastDefinition = shown.Where(h => IsDefinitionUpdate(h.Title) && h.Result is 2 or 3).Select(h => h.Date).DefaultIfEmpty().Max();
+            s.Text($"Plus {definitions} Defender definition updates (last successful {Format.Date(lastDefinition)}). Full list in raw/windows-update-history.csv.");
+        }
 
         var failed = shown.Where(h => h.Result == 4 && h.Date > DateTime.Now.AddDays(-30)).Select(h => h.Title).Distinct().ToList();
         if (failed.Count > 0)
@@ -264,7 +280,7 @@ internal sealed class SoftwareCollector : Collector
             {
                 dynamic folder = folderObject;
                 string path = folder.Path;
-                if (path.StartsWith(@"\Microsoft", StringComparison.OrdinalIgnoreCase))
+                if (path.StartsWith(@"\Microsoft", StringComparison.OrdinalIgnoreCase) || path.StartsWith(@"\SoftLanding", StringComparison.OrdinalIgnoreCase))
                 {
                     return;
                 }

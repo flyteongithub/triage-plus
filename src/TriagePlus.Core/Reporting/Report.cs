@@ -98,7 +98,7 @@ public sealed class Section
         var shown = string.Join('\n', lines.Take(maxLines));
         if (lines.Count > maxLines)
         {
-            shown += $"\n... {lines.Count - maxLines} more lines in the raw folder";
+            shown += $"\n... {lines.Count - maxLines} more lines";
         }
 
         if (shown.Length > 0)

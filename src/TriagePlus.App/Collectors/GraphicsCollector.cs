@@ -24,6 +24,14 @@ internal sealed class GraphicsCollector : Collector
         ctx.Try("Graphics cards", () =>
         {
             var vram = VramByName();
+
+            // Win32_VideoController's DriverDate swaps day and month on non-US locales, so take dates from the driver store.
+            var driverDates = Wmi.TryQuery("SELECT DeviceName, DriverDate FROM Win32_PnPSignedDriver WHERE DeviceClass = 'DISPLAY'", Wmi.Cimv2, out _)
+                .Where(d => d.Str("DeviceName") is not null && d.Date("DriverDate") is not null)
+                .GroupBy(d => d.Str("DeviceName")!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Date("DriverDate")!.Value, StringComparer.OrdinalIgnoreCase);
+            DateTime? DriverDate(System.Management.ManagementBaseObject g) =>
+                driverDates.TryGetValue(g.Str("Name") ?? "?", out var d) ? d : g.Date("DriverDate");
             var gpus = Wmi.Query("SELECT Name, AdapterCompatibility, DriverVersion, DriverDate, VideoProcessor, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate, Status, ConfigManagerErrorCode, AdapterRAM FROM Win32_VideoController");
             s.Heading("Graphics cards");
             s.Table(
@@ -38,7 +46,7 @@ internal sealed class GraphicsCollector : Collector
                     var code = g.Int("ConfigManagerErrorCode") ?? 0;
                     return new object?[]
                     {
-                        name, g.Str("AdapterCompatibility"), g.Str("DriverVersion"), g.Date("DriverDate")?.ToString("yyyy-MM-dd"),
+                        name, g.Str("AdapterCompatibility"), g.Str("DriverVersion"), DriverDate(g)?.ToString("yyyy-MM-dd"),
                         memory > 0 ? Format.Bytes(memory) : null, mode, code == 0 ? g.Str("Status") : DeviceErrors.Describe(code),
                     };
                 }));
@@ -51,10 +59,11 @@ internal sealed class GraphicsCollector : Collector
                     ctx.Finding(Severity.Warning, "Graphics", "No proper graphics driver installed",
                         $"\"{name}\" is Windows' fallback driver: no acceleration, wrong resolutions, poor video playback. Install the GPU maker's driver.");
                 }
-                else if (g.Date("DriverDate") is { } date && date < DateTime.Now.AddYears(-2)
-                         && (name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) || name.Contains("AMD", StringComparison.OrdinalIgnoreCase) || name.Contains("Radeon", StringComparison.OrdinalIgnoreCase)))
+                else if (DriverDate(g) is { } date && date < DateTime.Now.AddYears(-2) && date.Year > 2000
+                         && (name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) || name.Contains("AMD", StringComparison.OrdinalIgnoreCase)
+                             || name.Contains("Radeon", StringComparison.OrdinalIgnoreCase) || name.Contains("Intel", StringComparison.OrdinalIgnoreCase)))
                 {
-                    ctx.Finding(Severity.Info, "Graphics", $"{name} driver is old", $"Driver dated {date:yyyy-MM-dd}.");
+                    ctx.Finding(Severity.Info, "Graphics", $"{name} driver is old", $"Driver dated {date:yyyy-MM-dd}. Old graphics drivers are a common cause of freezes and display crashes.");
                 }
             }
         });

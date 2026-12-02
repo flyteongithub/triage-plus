@@ -28,7 +28,7 @@ internal sealed partial class NetworkCollector : Collector
         ctx.Try("Adapters", () =>
         {
             var adapters = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
+                .Where(n => n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) && !IsNoise(n))
                 .OrderByDescending(n => n.OperationalStatus == OperationalStatus.Up)
                 .ThenBy(n => n.Name)
                 .ToList();
@@ -69,7 +69,11 @@ internal sealed partial class NetworkCollector : Collector
                     {
                         n.Name, n.Description, n.NetworkInterfaceType, n.OperationalStatus,
                         n.Speed > 0 && n.OperationalStatus == OperationalStatus.Up ? Speed(n.Speed) : null,
-                        Mac(n.GetPhysicalAddress()), v4, gw, ip?.DnsAddresses.Select(d => d.ToString()), dhcp,
+                        Mac(n.GetPhysicalAddress()),
+                        n.OperationalStatus == OperationalStatus.Up ? v4 : null,
+                        gw,
+                        n.OperationalStatus == OperationalStatus.Up ? ip?.DnsAddresses.Select(d => d.ToString()) : null,
+                        dhcp,
                     };
                 }));
 
@@ -120,7 +124,7 @@ internal sealed partial class NetworkCollector : Collector
                 return;
             }
 
-            var events = EventLogs.Read(log, $"*[System[(EventID=8003 or EventID=8002 or EventID=11010) and {EventLogs.Within(ctx.Options.EventDays)}]]", 500, ctx.Token);
+            var events = EventLogs.Read(log, $"*[System[(EventID=8003 or EventID=8002 or EventID=11010) and {EventLogs.Within(ctx.Options.EventDays)}]]", 500, ctx.Token, data: true);
             var drops = events.Where(e => e.EventId == 8003).ToList();
             var failures = events.Where(e => e.EventId == 8002).ToList();
             if (events.Count == 0)
@@ -131,9 +135,15 @@ internal sealed partial class NetworkCollector : Collector
             s.Heading($"Wi-Fi connection history ({ctx.Options.EventDays} days)");
             s.Fields(("Disconnects", drops.Count), ("Failed connection attempts", failures.Count));
             s.Table(
-                ["Time", "Event", "Details"],
-                events.Where(e => e.EventId != 11010).Select(e => new object?[] { e.Time, e.EventId == 8003 ? "Disconnected" : "Failed to connect", Format.OneLine(e.Message, 200) }),
-                maxRows: 15);
+                ["Time", "Event", "Network", "Reason"],
+                events.Where(e => e.EventId != 11010).Select(e => new object?[]
+                {
+                    e.Time,
+                    e.EventId == 8003 ? "Disconnected" : "Failed to connect",
+                    e.Data.GetValueOrDefault("SSID") ?? e.Data.GetValueOrDefault("ProfileName"),
+                    Format.OneLine(e.Data.GetValueOrDefault("Reason") ?? e.Data.GetValueOrDefault("FailureReason") ?? e.Message, 160),
+                }),
+                maxRows: 20);
 
             var perDay = drops.Count / (double)Math.Max(1, ctx.Options.EventDays);
             if (perDay >= 3 || failures.Count >= 10)
@@ -345,6 +355,17 @@ internal sealed partial class NetworkCollector : Collector
         {
             ctx.Finding(Severity.Warning, "Network", "Secure (HTTPS) connections fail", "Plain HTTP works but HTTPS doesn't. Usually the clock, a proxy, or security software intercepting traffic.");
         }
+    }
+
+    /// <summary>Filter drivers, WAN miniports and other pseudo-adapters that show up as interfaces but aren't real connections.</summary>
+    private static bool IsNoise(NetworkInterface n)
+    {
+        var text = $"{n.Name} {n.Description}";
+        return System.Text.RegularExpressions.Regex.IsMatch(n.Name, @"-\d{4}$")
+            || text.Contains("WAN Miniport", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Kernel Debug", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("RAS Async", StringComparison.OrdinalIgnoreCase)
+            || (text.Contains("Wi-Fi Direct Virtual", StringComparison.OrdinalIgnoreCase) && n.OperationalStatus != OperationalStatus.Up);
     }
 
     private static string Speed(long bitsPerSecond) => bitsPerSecond >= 1_000_000_000

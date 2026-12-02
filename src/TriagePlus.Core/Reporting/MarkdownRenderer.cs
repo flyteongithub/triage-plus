@@ -143,7 +143,7 @@ public static class MarkdownRenderer
 
                 if (t.TotalRows > t.Rows.Count)
                 {
-                    sb.AppendLine().AppendLine($"Showing {t.Rows.Count} of {t.TotalRows}. The rest are in the raw folder.");
+                    sb.AppendLine().AppendLine($"Showing {t.Rows.Count} of {t.TotalRows}.");
                 }
 
                 sb.AppendLine();

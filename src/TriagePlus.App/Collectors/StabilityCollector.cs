@@ -53,11 +53,16 @@ internal sealed partial class StabilityCollector : Collector
         var problems = events
             .Select(e => (Event: e, Rule: NotableEvents.Classify(e, NotableEvents.Problems)))
             .Where(x => x.Rule is not null)
+            .Select(x => (x.Event, Rule: x.Rule!))
             .ToList();
+        var incidents = NotableEvents.Collapse(problems);
+
+        ctx.WriteCsv("stability-events.csv", ["Time", "Problem", "Source", "EventId", "Message"],
+            problems.Select(p => new object?[] { p.Event.Time.ToString("yyyy-MM-dd HH:mm:ss"), p.Rule.Category, p.Event.Provider, p.Event.EventId, p.Event.Message }));
 
         s.Heading("Problem summary");
         var categories = NotableEvents.Problems.Select(r => r.Category).Distinct().ToList();
-        var byCategory = problems.GroupBy(p => p.Rule!.Category).OrderBy(g => categories.IndexOf(g.Key)).ToList();
+        var byCategory = incidents.GroupBy(i => i.Rule.Category).OrderBy(g => categories.IndexOf(g.Key)).ToList();
         if (byCategory.Count == 0)
         {
             s.Text("No blue screens, unexpected shutdowns, hardware errors, disk errors or driver crashes were logged.");
@@ -65,19 +70,19 @@ internal sealed partial class StabilityCollector : Collector
         else
         {
             s.Table(
-                ["Problem", "Count", "Last seen", "What it means"],
-                byCategory.Select(g => new object?[] { g.Key, g.Count(), g.First().Event.Time, g.First().Rule!.Meaning }));
+                ["Problem", "Times", "First", "Last", "What it means"],
+                byCategory.Select(g => new object?[] { g.Key, g.Count(), g.Last().First.Time, g.First().First.Time, g.First().Rule.Meaning }));
         }
 
         foreach (var g in byCategory)
         {
             var items = g.ToList();
-            var severity = items.Max(i => i.Rule!.Severity);
-            var last = items[0].Event;
+            var severity = items.Max(i => i.Rule.Severity);
+            var last = items[0].First;
             switch (g.Key)
             {
                 case "Blue screen":
-                    var codes = items.Select(i => NotableEvents.BugCheckFrom(i.Event)).Where(c => c is not null)
+                    var codes = items.Select(i => NotableEvents.BugCheckFrom(i.First)).Where(c => c is not null)
                         .GroupBy(c => c!.Value)
                         .Select(c => $"0x{c.Key:X} {BugChecks.Name(c.Key)} ({c.Count()})".Replace("  ", " "));
                     ctx.Finding(Severity.Critical, "Stability", $"{items.Count} blue screen(s) in the last {days} days",
@@ -85,26 +90,44 @@ internal sealed partial class StabilityCollector : Collector
                     break;
 
                 case "Unexpected shutdown":
-                    var kp41 = items.Where(i => i.Event.EventId == 41).Select(i => i.Event).ToList();
-                    var count = kp41.Count > 0 ? kp41.Count : items.Count;
-                    var withBugcheck = kp41.Count(e => e.Data.TryGetValue("BugcheckCode", out var c) && c is not ("0" or ""));
-                    var button = kp41.Count(e => e.Data.TryGetValue("PowerButtonTimestamp", out var b) && b is not ("0" or ""));
-                    ctx.Finding(Severity.Warning, "Stability", $"{count} unexpected shutdown(s) in the last {days} days",
-                        kp41.Count == 0
-                            ? $"Last on {Format.Date(last.Time)}."
-                            : $"{withBugcheck} had a bugcheck, {button} were a held power button, {count - withBugcheck - button} left no clue (power loss, PSU, overheating or a hard hang). Last on {Format.Date(last.Time)}.");
+                    var withBugcheck = items.Count(i => i.First.Data.TryGetValue("BugcheckCode", out var c) && c is not ("0" or ""));
+                    var button = items.Count(i => i.First.Data.TryGetValue("PowerButtonTimestamp", out var b) && b is not ("0" or ""));
+                    var parts = new List<string>();
+                    if (withBugcheck > 0)
+                    {
+                        parts.Add($"{withBugcheck} were blue screens");
+                    }
+
+                    if (button > 0)
+                    {
+                        parts.Add($"{button} logged a power button press");
+                    }
+
+                    parts.Add($"{items.Count - withBugcheck - button} left nothing: a hard freeze, power loss or forced power-off (holding the button isn't usually recorded)");
+                    ctx.Finding(Severity.Warning, "Stability", $"{items.Count} unexpected shutdown(s) in the last {days} days",
+                        $"{string.Join("; ", parts)}. First {Format.Date(items[^1].First.Time)}, last {Format.Date(last.Time)}.");
+                    break;
+
+                case "CPU throttled":
+                    ctx.Finding(Severity.Info, "Stability", $"Firmware limited CPU speed on {items.Count} occasion(s)",
+                        "Very common at boot on laptops and usually harmless. Worth a look only if slowness or heat is the complaint.");
+                    break;
+
+                case "Crash dump problem":
+                    ctx.Finding(severity, "Stability", $"Windows couldn't set up crash dumps ({items.Count} time(s))",
+                        "If this keeps happening, a blue screen may leave no dump to analyse. " + Format.OneLine(last.Message, 160));
                     break;
 
                 default:
                     var title = g.Key == "Memory test result"
                         ? "Windows Memory Diagnostic has been run"
                         : $"{g.Key}: {items.Count} in the last {days} days";
-                    ctx.Finding(severity, "Stability", title, $"{items[0].Rule!.Meaning} Latest ({Format.Date(last.Time)}): {Format.OneLine(last.Message, 220)}");
+                    ctx.Finding(severity, "Stability", title, $"{items[0].Rule.Meaning} Latest ({Format.Date(last.Time)}): {Format.OneLine(last.Message, 220)}");
                     break;
             }
         }
 
-        var bluescreens = problems.Where(p => p.Rule!.Category == "Blue screen").ToList();
+        var bluescreens = incidents.Where(i => i.Rule.Category == "Blue screen").ToList();
         if (bluescreens.Count > 0)
         {
             s.Heading("Blue screens");
@@ -112,17 +135,17 @@ internal sealed partial class StabilityCollector : Collector
                 ["Time", "Stop code", "Name", "Details"],
                 bluescreens.Select(b =>
                 {
-                    var code = NotableEvents.BugCheckFrom(b.Event);
-                    return new object?[] { b.Event.Time, code is null ? null : $"0x{code:X}", code is null ? null : BugChecks.Name(code.Value), Format.OneLine(b.Event.Message, 260) };
+                    var code = NotableEvents.BugCheckFrom(b.First);
+                    return new object?[] { b.First.Time, code is null ? null : $"0x{code:X}", code is null ? null : BugChecks.Name(code.Value), Format.OneLine(b.First.Message, 260) };
                 }));
         }
 
-        if (problems.Count > 0)
+        if (incidents.Count > 0)
         {
             s.Heading("Problem timeline (newest first)");
             s.Table(
                 ["Time", "Problem", "Source", "Details"],
-                problems.Select(p => new object?[] { p.Event.Time, p.Rule!.Category, $"{ShortProvider(p.Event.Provider)} {p.Event.EventId}", NotableEvents.Describe(p.Event) }),
+                incidents.Select(i => new object?[] { i.First.Time, i.Rule.Category, $"{ShortProvider(i.First.Provider)} {i.First.EventId}", i.Detail }),
                 maxRows: 60);
         }
     }
@@ -138,6 +161,9 @@ internal sealed partial class StabilityCollector : Collector
         {
             return;
         }
+
+        ctx.WriteCsv("power-history.csv", ["Time", "Event", "Source", "EventId", "Message"],
+            power.Select(p => new object?[] { p.Event.Time.ToString("yyyy-MM-dd HH:mm:ss"), p.Rule!.Category, p.Event.Provider, p.Event.EventId, p.Event.Message }));
 
         ctx.Section.Heading("Power history (newest first)");
         ctx.Section.Table(
@@ -177,19 +203,26 @@ internal sealed partial class StabilityCollector : Collector
                 : [];
             var full = File.Exists(dumpFile) ? new FileInfo(dumpFile) : null;
 
-            var rows = dumps.Select(f => new object?[] { f.Name, f.LastWriteTime, Format.Bytes(f.Length) }).ToList();
-            if (full is not null)
-            {
-                rows.Insert(0, [full.FullName, full.LastWriteTime, Format.Bytes(full.Length)]);
-            }
+            var files = (full is null ? dumps : dumps.Prepend(full)).ToList();
+            var withCodes = files.Select(f => (File: f, Code: ReadStopCode(f))).ToList();
 
-            if (rows.Count == 0)
+            if (withCodes.Count == 0)
             {
                 s.Text("No crash dump files found.");
             }
             else
             {
-                s.Table(["Dump file", "Time", "Size"], rows, maxRows: 20);
+                s.Table(
+                    ["Dump file", "Time", "Size", "Stop code (from the dump)"],
+                    withCodes.Select(d => new object?[] { d.File == full ? d.File.FullName : d.File.Name, d.File.LastWriteTime, Format.Bytes(d.File.Length), d.Code }),
+                    maxRows: 20);
+
+                var recent = withCodes.Where(d => d.Code is not null && d.File.LastWriteTime > DateTime.Now.AddDays(-180)).ToList();
+                if (recent.Count > 0)
+                {
+                    ctx.Finding(Severity.Warning, "Stability", $"{recent.Count} crash dump(s) from the last 6 months",
+                        string.Join("; ", recent.Take(5).Select(d => $"{Format.Date(d.File.LastWriteTime)}: {d.Code}")) + ".");
+                }
             }
 
             if (ctx.Options.CopyDumps && dumps.Count > 0)
@@ -259,6 +292,29 @@ internal sealed partial class StabilityCollector : Collector
                         e.Time),
                 };
             }).ToList();
+
+            // A .NET crash logs both ".NET Runtime" 1026 and "Application Error" 1000. Count it once,
+            // keeping the module from 1000 and the .NET exception from 1026.
+            var merged = new List<AppCrash>();
+            var used = new HashSet<AppCrash>();
+            foreach (var c in crashes.Where(c => c.Kind == "Crash"))
+            {
+                var net = crashes.FirstOrDefault(n => n.Kind == ".NET crash" && !used.Contains(n)
+                    && string.Equals(n.App, c.App, StringComparison.OrdinalIgnoreCase)
+                    && Math.Abs((n.Time - c.Time).TotalSeconds) <= 10);
+                if (net is not null)
+                {
+                    used.Add(net);
+                    merged.Add(c with { Kind = ".NET crash", Exception = net.Exception ?? c.Exception });
+                }
+                else
+                {
+                    merged.Add(c);
+                }
+            }
+
+            merged.AddRange(crashes.Where(c => c.Kind != "Crash" && !used.Contains(c)));
+            crashes = merged;
 
             var groups = crashes
                 .GroupBy(c => (App: c.App.ToLowerInvariant(), c.Kind, Module: c.Module?.ToLowerInvariant(), c.Exception))
@@ -340,8 +396,10 @@ internal sealed partial class StabilityCollector : Collector
                     var detail = source == "MsiInstaller" && r.Str("ProductName") is { } product ? product : Format.OneLine(r.Str("Message"), 200);
                     return (Kind: kind, Time: r.Date("TimeGenerated"), Detail: detail);
                 })
-                .Where(c => c.Kind is not null)
+                .Where(c => c.Kind is not null && !IsDefinitionUpdate(c.Detail))
                 .OrderByDescending(c => c.Time)
+                .GroupBy(c => (c.Kind, c.Detail, Minute: c.Time?.ToString("yyyy-MM-dd HH:mm")))
+                .Select(g => (g.First().Kind, g.First().Time, Detail: g.Count() > 1 ? $"{g.First().Detail} (x{g.Count()})" : g.First().Detail))
                 .ToList();
 
             if (changes.Count > 0)
@@ -351,6 +409,25 @@ internal sealed partial class StabilityCollector : Collector
                 ctx.Section.Table(["Time", "Change", "Details"], changes.Select(c => new object?[] { c.Time, c.Kind, c.Detail }), maxRows: 40);
             }
         });
+    }
+
+    internal static bool IsDefinitionUpdate(string? text) =>
+        text is not null
+        && (text.Contains("Security Intelligence Update", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Definition Update", StringComparison.OrdinalIgnoreCase));
+
+    private static string? ReadStopCode(FileInfo file)
+    {
+        try
+        {
+            using var stream = file.OpenRead();
+            var header = new byte[CrashDump.HeaderBytes];
+            return stream.Read(header, 0, header.Length) == header.Length ? CrashDump.StopCode(header) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static string ShortProvider(string provider) =>

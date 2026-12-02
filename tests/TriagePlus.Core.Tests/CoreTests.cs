@@ -158,7 +158,7 @@ public class EventTests
         {
             Data = new Dictionary<string, string> { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "0" },
         };
-        Assert.Contains("power loss", NotableEvents.Describe(powerLoss));
+        Assert.Contains("lost power", NotableEvents.Describe(powerLoss));
     }
 
     [Fact]
@@ -269,5 +269,59 @@ public class HealthTests
         Assert.Contains("Code 43", DeviceErrors.Describe(43));
         Assert.True(DeviceErrors.IsBenign(22));
         Assert.False(DeviceErrors.IsBenign(28));
+    }
+}
+
+public class RealDataTests
+{
+    private static LogEvent E(DateTime t, string provider, int id, string? message = null) =>
+        new("System", t, 3, provider, id, message);
+
+    [Fact]
+    public void Throttling_bursts_collapse_to_one_incident_per_minute()
+    {
+        var rule = NotableEvents.Problems.Single(r => r.Category == "CPU throttled");
+        var boot1 = new DateTime(2026, 12, 1, 0, 25, 10);
+        var boot2 = new DateTime(2026, 11, 30, 23, 4, 5);
+        var events = Enumerable.Range(0, 8).Select(i => (E(boot1.AddSeconds(i % 3), "Microsoft-Windows-Kernel-Processor-Power", 37, $"processor {12 + i}"), rule))
+            .Concat(Enumerable.Range(0, 8).Select(i => (E(boot2, "Microsoft-Windows-Kernel-Processor-Power", 37), rule)));
+
+        var incidents = NotableEvents.Collapse(events);
+
+        Assert.Equal(2, incidents.Count);
+        Assert.Equal(8, incidents[0].Count);
+        Assert.Contains("logged 8 times", incidents[0].Detail);
+    }
+
+    [Fact]
+    public void Unexpected_shutdowns_are_not_counted_twice()
+    {
+        var kp41 = E(DateTime.Now, "Microsoft-Windows-Kernel-Power", 41);
+        var e6008 = E(DateTime.Now, "EventLog", 6008, "The previous system shutdown at 00:03:47 on 01/12/2026 was unexpected.");
+        Assert.NotNull(NotableEvents.Classify(kp41, NotableEvents.Problems));
+        Assert.Null(NotableEvents.Classify(e6008, NotableEvents.Problems));
+        Assert.Equal("Last seen running", NotableEvents.Classify(e6008, NotableEvents.PowerHistory)!.Category);
+    }
+
+    [Fact]
+    public void Healthy_ntfs_98_is_not_a_problem()
+    {
+        var healthy = new LogEvent("System", DateTime.Now, 4, "Ntfs", 98, "Volume C: is healthy. No action is needed.");
+        Assert.Null(NotableEvents.Classify(healthy, NotableEvents.Problems));
+    }
+
+    [Fact]
+    public void Invisible_direction_marks_are_removed() =>
+        Assert.Equal("at 00:03:47 on 01/12/2026", Format.OneLine("at 00:03:47 on ‎01/‎12/‎2026"));
+
+    [Fact]
+    public void Dump_header_gives_the_stop_code()
+    {
+        var header = new byte[CrashDump.HeaderBytes];
+        "PAGEDU64"u8.CopyTo(header);
+        BitConverter.GetBytes(0x133u).CopyTo(header, 0x38);
+        BitConverter.GetBytes(0x500UL).CopyTo(header, 0x48);
+        Assert.Equal("0x133 DPC_WATCHDOG_VIOLATION (0x0, 0x500, 0x0, 0x0)", CrashDump.StopCode(header));
+        Assert.Null(CrashDump.StopCode(new byte[CrashDump.HeaderBytes]));
     }
 }

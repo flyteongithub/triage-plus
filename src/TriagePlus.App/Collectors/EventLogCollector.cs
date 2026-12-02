@@ -106,9 +106,10 @@ internal sealed class EventLogCollector : Collector
             return;
         }
 
-        var events = EventLogs.Read(BootLog, $"*[System[{EventLogs.Within(days)}]]", 600, ctx.Token, messages: false, data: true);
+        // The log is small and wraps, so read all of it rather than a time window.
+        var events = EventLogs.Read(BootLog, "*[System[(EventID>=100 and EventID<=110)]]", 400, ctx.Token, messages: false, data: true);
         var boots = events.Where(e => e.EventId == 100).Take(10).ToList();
-        if (boots.Count == 0)
+        if (events.Count == 0)
         {
             return;
         }
@@ -118,15 +119,22 @@ internal sealed class EventLogCollector : Collector
 
         var s = ctx.Section;
         s.Heading("Boot performance (Windows' own measurements)");
-        s.Table(
-            ["Boot", "Total boot time", "Until desktop", "Desktop settling"],
-            boots.Select(b => new object?[]
-            {
-                b.Time,
-                Format.Duration(TimeSpan.FromMilliseconds(Ms(b, "BootTime"))),
-                Format.Duration(TimeSpan.FromMilliseconds(Ms(b, "MainPathBootTime"))),
-                Format.Duration(TimeSpan.FromMilliseconds(Ms(b, "BootPostBootTime"))),
-            }));
+        if (boots.Count == 0)
+        {
+            s.Text("No full-boot timings logged (normal with Fast Startup on).");
+        }
+        else
+        {
+            s.Table(
+                ["Boot", "Total boot time", "Until desktop", "Desktop settling"],
+                boots.Select(b => new object?[]
+                {
+                    b.Time,
+                    Format.Duration(TimeSpan.FromMilliseconds(Ms(b, "BootTime"))),
+                    Format.Duration(TimeSpan.FromMilliseconds(Ms(b, "MainPathBootTime"))),
+                    Format.Duration(TimeSpan.FromMilliseconds(Ms(b, "BootPostBootTime"))),
+                }));
+        }
 
         // Events 101-110 name the apps, drivers and services that slowed a boot down.
         var slow = events
@@ -142,7 +150,7 @@ internal sealed class EventLogCollector : Collector
             s.Table(["Item", "Times", "Worst delay"], slow.Select(x => new object?[] { x.Name, x.Count, Format.Duration(TimeSpan.FromMilliseconds(x.Worst)) }), maxRows: 15);
         }
 
-        var average = boots.Average(b => Ms(b, "BootTime"));
+        var average = boots.Count == 0 ? 0 : boots.Average(b => Ms(b, "BootTime"));
         if (average > 120_000)
         {
             ctx.Finding(Severity.Info, "Performance", "Slow boots", $"Average boot takes {Format.Duration(TimeSpan.FromMilliseconds(average))} over the last {boots.Count} boots.");

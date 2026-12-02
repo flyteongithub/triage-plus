@@ -6,6 +6,12 @@ using TriagePlus.Core.Reporting;
 namespace TriagePlus.Core.Events;
 
 /// <summary>A kind of System log event that usually means something on its own.</summary>
+/// <summary>One or more events of the same kind logged together.</summary>
+public sealed record Incident(LogEvent First, EventRule Rule, int Count)
+{
+    public string Detail => Count > 1 ? $"{NotableEvents.Describe(First)} (logged {Count} times that minute)" : NotableEvents.Describe(First);
+}
+
 public sealed record EventRule(
     string Category,
     Severity Severity,
@@ -35,8 +41,6 @@ public static partial class NotableEvents
             ["Microsoft-Windows-WER-SystemErrorReporting", "BugCheck"], [1001]),
         new("Unexpected shutdown", Severity.Warning, "Windows didn't shut down cleanly: power loss, a hard reset, a held power button or a crash that left no dump.",
             ["Microsoft-Windows-Kernel-Power"], [41]),
-        new("Unexpected shutdown", Severity.Warning, "The previous shutdown was unexpected.",
-            ["EventLog"], [6008]),
         new("Hardware error (WHEA)", Severity.Critical, "The CPU, memory, PCIe bus or chipset reported an uncorrected hardware error.",
             ["Microsoft-Windows-WHEA-Logger"], [], MaxLevel: 2),
         new("Hardware error (WHEA)", Severity.Warning, "The CPU, memory, PCIe bus or chipset reported a corrected hardware error.",
@@ -66,8 +70,6 @@ public static partial class NotableEvents
             ["volmgr"], [46, 161]),
         new("Memory test result", Severity.Info, "Result of a Windows Memory Diagnostic run.",
             ["Microsoft-Windows-MemoryDiagnostics-Results"], []),
-        new("Windows Update failure", Severity.Warning, "An update failed to install.",
-            ["Microsoft-Windows-WindowsUpdateClient"], [20]),
     ];
 
     /// <summary>Boot, shutdown and sleep events for the power history timeline.</summary>
@@ -77,13 +79,43 @@ public static partial class NotableEvents
         new("Shut down", Severity.Info, "Windows shut down cleanly.", ["Microsoft-Windows-Kernel-General"], [13]),
         new("Restart/shutdown requested", Severity.Info, "A user or program asked for a restart or shutdown.", ["User32"], [1074]),
         new("Unexpected shutdown", Severity.Warning, "Did not shut down cleanly.", ["Microsoft-Windows-Kernel-Power"], [41]),
-        new("Unexpected shutdown", Severity.Warning, "Previous shutdown was unexpected.", ["EventLog"], [6008]),
+        new("Last seen running", Severity.Info, "When Windows was last alive before an unexpected shutdown.", ["EventLog"], [6008]),
         new("Sleep", Severity.Info, "Entered sleep or hibernate.", ["Microsoft-Windows-Kernel-Power"], [42]),
         new("Woke up", Severity.Info, "Woke from sleep.", ["Microsoft-Windows-Power-Troubleshooter"], [1]),
     ];
 
     public static EventRule? Classify(LogEvent e, IEnumerable<EventRule> rules) =>
         rules.FirstOrDefault(r => r.Matches(e));
+
+    /// <summary>
+    /// Folds bursts together: the same kind of event in the same minute is one incident.
+    /// Firmware throttling, for example, logs one event per CPU core at every boot.
+    /// Input and output are newest first.
+    /// </summary>
+    public static IReadOnlyList<Incident> Collapse(IEnumerable<(LogEvent Event, EventRule Rule)> events)
+    {
+        var result = new List<Incident>();
+        foreach (var (e, rule) in events)
+        {
+            var last = result.Count > 0 ? result[^1] : null;
+            if (last is not null
+                && last.Rule == rule
+                && last.First.Provider == e.Provider
+                && last.First.EventId == e.EventId
+                && Minute(last.First.Time) == Minute(e.Time))
+            {
+                result[^1] = last with { Count = last.Count + 1 };
+            }
+            else
+            {
+                result.Add(new Incident(e, rule, 1));
+            }
+        }
+
+        return result;
+    }
+
+    private static DateTime Minute(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0, t.Kind);
 
     /// <summary>One-line description for the timeline, with the useful bits pulled out of the event.</summary>
     public static string Describe(LogEvent e)
@@ -109,7 +141,7 @@ public static partial class NotableEvents
 
             if (parts.Count == 1)
             {
-                parts.Add("no bugcheck recorded, so most likely power loss, a hard reset or a hang");
+                parts.Add("no bugcheck, so Windows froze or lost power before it could log anything (holding the power button to force it off looks the same)");
             }
 
             return string.Join("; ", parts);
