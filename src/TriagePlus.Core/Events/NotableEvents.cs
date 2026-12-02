@@ -51,8 +51,9 @@ public static partial class NotableEvents
             ["disk"], [157]),
         new("Storage controller reset", Severity.Warning, "The storage driver had to reset the disk or controller (often cabling, firmware or a failing drive).",
             StorageControllers, [129]),
+        // Ntfs 98 is also logged at Information level to say a volume is healthy, so only count warnings and worse.
         new("File system error", Severity.Warning, "NTFS found corruption or couldn't write data.",
-            ["Ntfs", "Microsoft-Windows-Ntfs"], [55, 98, 140]),
+            ["Ntfs", "Microsoft-Windows-Ntfs"], [55, 98, 140], MaxLevel: 3),
         new("Display driver crash", Severity.Warning, "The graphics driver stopped responding and Windows restarted it (TDR).",
             ["Display"], [4101]),
         new("Display driver crash", Severity.Warning, "NVIDIA driver error.",

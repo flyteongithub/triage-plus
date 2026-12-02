@@ -281,18 +281,27 @@ internal sealed partial class NetworkCollector : Collector
                 rows.Add(["Internet check (HTTP)", "msftconnecttest.com", $"Failed: {Format.OneLine(ex.Message, 120)}"]);
             }
 
-            try
+            // Two well-known HTTPS endpoints that answer quickly; HTTPS only counts as broken if both fail.
+            foreach (var (name, url) in new[] { ("www.google.com", "https://www.google.com/generate_204"), ("www.cloudflare.com", "https://www.cloudflare.com/cdn-cgi/trace") })
             {
-                var timer = Stopwatch.StartNew();
-                using var response = await http.GetAsync("https://www.microsoft.com/", HttpCompletionOption.ResponseHeadersRead, ctx.Token);
-                httpsOk = true;
-                serverTime = response.Headers.Date;
-                rows.Add(["Secure web (HTTPS)", "www.microsoft.com", $"HTTP {(int)response.StatusCode} in {timer.ElapsedMilliseconds} ms"]);
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-            {
-                httpsOk = false;
-                rows.Add(["Secure web (HTTPS)", "www.microsoft.com", $"Failed: {Format.OneLine(ex.InnerException?.Message ?? ex.Message, 160)}"]);
+                try
+                {
+                    var timer = Stopwatch.StartNew();
+                    using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ctx.Token);
+                    httpsOk = true;
+                    serverTime ??= response.Headers.Date;
+                    rows.Add(["Secure web (HTTPS)", name, $"HTTP {(int)response.StatusCode} in {timer.ElapsedMilliseconds} ms"]);
+                }
+                catch (TaskCanceledException) when (!ctx.Token.IsCancellationRequested)
+                {
+                    httpsOk ??= false;
+                    rows.Add(["Secure web (HTTPS)", name, $"Timed out after {http.Timeout.TotalSeconds:0} s"]);
+                }
+                catch (HttpRequestException ex)
+                {
+                    httpsOk ??= false;
+                    rows.Add(["Secure web (HTTPS)", name, $"Failed: {Format.OneLine(ex.InnerException?.Message ?? ex.Message, 160)}"]);
+                }
             }
         }
 
@@ -309,7 +318,8 @@ internal sealed partial class NetworkCollector : Collector
             }
         }
 
-        if (gateways.Count > 0 && !gatewayOk)
+        // Plenty of routers ignore ping, so only mention it when the internet is down too.
+        if (gateways.Count > 0 && !gatewayOk && httpOk != true && httpsOk != true)
         {
             ctx.Finding(Severity.Warning, "Network", "Can't reach the router", "The router didn't answer pings (some block ping, so check the internet tests too).");
         }

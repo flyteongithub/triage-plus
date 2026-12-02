@@ -95,7 +95,8 @@ public static class MarkdownRenderer
             sb.AppendLine("Raw files saved next to this report: " + string.Join(", ", doc.RawFiles.Order().Select(f => $"`{f}`")) + ".");
         }
 
-        return sb.ToString();
+        // One line ending throughout, whatever the OS.
+        return sb.ToString().Replace("\r\n", "\n");
     }
 
     internal static void RenderBlock(StringBuilder sb, Block block)

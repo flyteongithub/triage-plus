@@ -212,7 +212,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                <ProgressBar Height="4" Value="{Binding ProgressValue}" Maximum="100" Margin="0,0,0,6"
+                <ProgressBar Height="4" Value="{Binding ProgressValue, Mode=OneWay}" Maximum="100" Margin="0,0,0,6"
                              IsIndeterminate="False" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Style="{StaticResource CaptionText}" />
             </StackPanel>

@@ -35,7 +35,14 @@ internal sealed class SecurityCollector : Collector
                 return (Name: p.Str("displayName") ?? "?", Enabled: enabled, UpToDate: upToDate);
             }).ToList();
 
-            s.Table(["Product", "Real-time protection", "Definitions"], decoded.Select(p => new object?[] { p.Name, p.Enabled ? "On" : "Off", p.UpToDate ? "Up to date" : "Out of date" }));
+            if (decoded.Count == 0)
+            {
+                s.Text("Windows Security Center lists no antivirus products (normal on Windows Server; see Defender below).");
+            }
+            else
+            {
+                s.Table(["Product", "Real-time protection", "Definitions"], decoded.Select(p => new object?[] { p.Name, p.Enabled ? "On" : "Off", p.UpToDate ? "Up to date" : "Out of date" }));
+            }
 
             var active = decoded.Where(p => p.Enabled).ToList();
             if (decoded.Count > 0 && active.Count == 0)
