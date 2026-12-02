@@ -365,6 +365,7 @@ internal sealed partial class NetworkCollector : Collector
             || text.Contains("WAN Miniport", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Kernel Debug", StringComparison.OrdinalIgnoreCase)
             || text.Contains("RAS Async", StringComparison.OrdinalIgnoreCase)
+            || n.OperationalStatus == OperationalStatus.NotPresent
             || (text.Contains("Wi-Fi Direct Virtual", StringComparison.OrdinalIgnoreCase) && n.OperationalStatus != OperationalStatus.Up);
     }
 
