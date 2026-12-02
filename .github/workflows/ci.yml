@@ -1,0 +1,106 @@
+name: CI
+
+# One workflow: test, build both .exe files, run a real collection and render the window on a
+# Windows runner. When you publish a GitHub release it also attaches the .exe files to it.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    env:
+      DOTNET_NOLOGO: '1'
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Tests
+        run: dotnet test tests/TriagePlus.Core.Tests --configuration Release
+
+      - name: Publish x64 and ARM64
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.1.0' }
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            dotnet publish src/TriagePlus.App/TriagePlus.App.csproj `
+              --configuration Release --runtime $rid --self-contained `
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+              -p:EnableCompressionInSingleFile=true -p:DebugType=none `
+              -p:Version=$version --output "publish/$rid"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Copy-Item "publish/$rid/TriagePlus.exe" "TriagePlus-$version-$rid.exe"
+          }
+          Get-ChildItem TriagePlus-*.exe | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      - name: Collect a real report on this runner
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'reports'
+          $log = Join-Path $env:RUNNER_TEMP 'cli.txt'
+          $arguments = "--cli --out `"$out`" --ticket CI-$env:GITHUB_RUN_NUMBER --symptoms `"Smoke test on a GitHub Actions runner`""
+          $p = Start-Process publish/win-x64/TriagePlus.exe -ArgumentList $arguments -RedirectStandardOutput $log -NoNewWindow -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(900000)) { $p.Kill(); throw 'Collection did not finish in 15 minutes.' }
+          Get-Content $log
+          "Exit code: $($p.ExitCode)"
+
+          $report = Get-ChildItem $out -Recurse -Filter report.md | Select-Object -First 1
+          if (-not $report) { throw 'No report.md was written.' }
+          $text = Get-Content $report.FullName -Raw
+          foreach ($heading in '## Findings', '## System', '## Storage', '## Crashes and stability', '## Event logs', '## Network', '## Security', '## Collection notes') {
+            if (-not $text.Contains($heading)) { throw "The report is missing '$heading'." }
+          }
+
+          "===== report.md ($([math]::Round($report.Length / 1KB)) KB) ====="
+          $text
+          "===== raw files ====="
+          Get-ChildItem (Join-Path $report.DirectoryName 'raw') -Recurse -File |
+            ForEach-Object { "{0,12:N0}  {1}" -f $_.Length, $_.FullName.Substring($report.DirectoryName.Length + 1) }
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Render the window
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'ui'
+          $p = Start-Process publish/win-x64/TriagePlus.exe -ArgumentList "--render-to `"$out`"" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw 'The window did not finish rendering in time.' }
+          "Exit code: $($p.ExitCode)"
+          if (Test-Path "$out/error.txt") { Get-Content "$out/error.txt" }
+          foreach ($f in Get-ChildItem $out -Filter *.png) {
+            "BEGIN-PNG $($f.Name)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName), 'InsertLineBreaks')
+            "END-PNG"
+          }
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TriagePlus-exe
+          path: TriagePlus-*.exe
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-report-and-screenshots
+          path: |
+            ${{ runner.temp }}/reports
+            ${{ runner.temp }}/ui/*.png
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: gh release upload $env:GITHUB_REF_NAME (Get-ChildItem TriagePlus-*.exe).FullName --clobber
