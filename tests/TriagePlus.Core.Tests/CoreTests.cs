@@ -325,3 +325,46 @@ public class RealDataTests
         Assert.Null(CrashDump.StopCode(new byte[CrashDump.HeaderBytes]));
     }
 }
+
+public class PowerSourceTests
+{
+    private static LogEvent E(DateTime t, string ac, string? remaining = null, string? full = null)
+    {
+        var data = new Dictionary<string, string> { ["AcOnline"] = ac };
+        if (remaining is not null)
+        {
+            data["RemainingCapacity"] = remaining;
+            data["FullChargeCapacity"] = full!;
+        }
+
+        return new LogEvent("System", t, 4, "Microsoft-Windows-Kernel-Power", 105, null) { Data = data };
+    }
+
+    [Fact]
+    public void Reads_ac_state_and_charge()
+    {
+        var c = PowerSource.FromEvent(E(new DateTime(2026, 12, 3, 11, 0, 0), "false", "64560", "68640"))!;
+        Assert.False(c.OnAc);
+        Assert.Equal(94, c.Percent);
+        Assert.Null(PowerSource.FromEvent(new LogEvent("System", DateTime.Now, 4, "Microsoft-Windows-Kernel-Power", 105, null)));
+    }
+
+    [Fact]
+    public void Finds_the_state_before_a_crash_and_short_drop_outs()
+    {
+        var day = new DateTime(2026, 11, 30, 20, 0, 0);
+        var changes = new[]
+        {
+            new PowerChange(day.AddMinutes(44), true, 89),
+            new PowerChange(day.AddMinutes(49), false, 91),
+            new PowerChange(day.AddMinutes(49).AddSeconds(8), true, 91),
+            new PowerChange(day.AddMinutes(72), false, 97),
+        };
+
+        Assert.True(PowerSource.LastBefore(changes, day.AddMinutes(60))!.OnAc);
+        Assert.False(PowerSource.LastBefore(changes, day.AddMinutes(90))!.OnAc);
+        Assert.Null(PowerSource.LastBefore(changes, day));
+        var blip = Assert.Single(PowerSource.Blips(changes));
+        Assert.Equal(day.AddMinutes(49), blip.Time);
+    }
+}

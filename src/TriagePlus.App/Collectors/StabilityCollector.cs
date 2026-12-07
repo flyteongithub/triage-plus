@@ -24,6 +24,7 @@ internal sealed partial class StabilityCollector : Collector
 
         var events = ReadSystemEvents(ctx, days);
         Problems(ctx, events, days);
+        PowerAtCrashes(ctx, events, days);
         PowerHistory(ctx, events);
         CrashDumps(ctx);
         AppCrashes(ctx, days);
@@ -147,6 +148,95 @@ internal sealed partial class StabilityCollector : Collector
                 ["Time", "Problem", "Source", "Details"],
                 incidents.Select(i => new object?[] { i.First.Time, i.Rule.Category, $"{ShortProvider(i.First.Provider)} {i.First.EventId}", i.Detail }),
                 maxRows: 60);
+        }
+    }
+
+    /// <summary>
+    /// Was it on the charger or on battery when each unexpected shutdown happened? Settles "is it the charger?"
+    /// using Kernel-Power 105 (power source change), which laptops log on every plug and unplug.
+    /// </summary>
+    private static void PowerAtCrashes(CollectorContext ctx, List<LogEvent> events, int days)
+    {
+        var crashes = events
+            .Where(e => e.EventId == 41 && e.Provider.Equals("Microsoft-Windows-Kernel-Power", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (crashes.Count == 0)
+        {
+            return;
+        }
+
+        List<PowerChange> changes = [];
+        ctx.Try("Power source changes", () =>
+            changes = EventLogs.Read("System", EventLogs.ProviderQuery(["Microsoft-Windows-Kernel-Power"], [105], days), 5000, ctx.Token, messages: false, data: true)
+                .Select(PowerSource.FromEvent)
+                .OfType<PowerChange>()
+                .ToList());
+        if (changes.Count == 0)
+        {
+            return; // Desktop, or nothing logged.
+        }
+
+        var boots = events
+            .Where(e => e.EventId == 12 && e.Provider.Equals("Microsoft-Windows-Kernel-General", StringComparison.OrdinalIgnoreCase))
+            .Select(e => e.Time)
+            .ToList();
+
+        // Kernel-Power 41 is written during the boot after the crash, so look at what was logged before that boot started.
+        var rows = crashes.Select(kp41 =>
+        {
+            var bootStart = boots.Where(b => b <= kp41.Time).DefaultIfEmpty(kp41.Time).Max();
+            var state = PowerSource.LastBefore(changes, bootStart);
+            return (Crash: kp41, State: state);
+        }).ToList();
+
+        var onBattery = rows.Count(r => r.State is { OnAc: false });
+        var onAc = rows.Count(r => r.State is { OnAc: true });
+        var unknown = rows.Count - onBattery - onAc;
+
+        var s = ctx.Section;
+        s.Heading("Charger or battery when it crashed");
+        s.Text($"Based on the last plug/unplug Windows logged before each unexpected shutdown: {onAc} on the charger, {onBattery} on battery{(unknown > 0 ? $", {unknown} unknown" : string.Empty)}.");
+        s.Table(
+            ["Crash (logged at next boot)", "What happened", "Power source", "Battery then", "Since"],
+            rows.Select(r => new object?[]
+            {
+                r.Crash.Time,
+                NotableEvents.Describe(r.Crash).Replace("Kernel-Power 41; ", string.Empty),
+                r.State is null ? "Unknown" : r.State.OnAc ? "Charger" : "Battery",
+                r.State?.Percent is { } p ? $"{p}%" : null,
+                r.State?.Time,
+            }),
+            maxRows: 40);
+
+        var blips = PowerSource.Blips(changes);
+        if (blips.Count > 0)
+        {
+            s.Text($"The charger dropped out for under a minute {blips.Count} time(s) in {days} days (last {Format.Date(blips[^1].Time)}).");
+        }
+
+        if (onAc + onBattery >= 3)
+        {
+            if (onBattery > 0 && onAc > 0)
+            {
+                ctx.Finding(Severity.Info, "Power", $"Crashes happen on battery too ({onBattery} of {onAc + onBattery})",
+                    "So the charger can't be the only cause, though it may still be contributing.");
+            }
+            else if (onAc > 0)
+            {
+                ctx.Finding(Severity.Warning, "Power", $"Every crash happened on the charger ({onAc} of {onAc})",
+                    "None on battery. Test on battery alone and with the correct charger before blaming anything else.");
+            }
+            else
+            {
+                ctx.Finding(Severity.Info, "Power", $"Every crash happened on battery ({onBattery} of {onBattery})",
+                    "The charger wasn't connected, so it isn't the cause.");
+            }
+        }
+
+        if (blips.Count >= 5)
+        {
+            ctx.Finding(Severity.Warning, "Power", $"Charger keeps dropping out ({blips.Count} times)",
+                "It switched to battery for under a minute while plugged in. Try another cable and the correct charger; a weak or non-compliant USB-C charger can do this.");
         }
     }
 
