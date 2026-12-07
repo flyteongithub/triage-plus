@@ -126,7 +126,10 @@ internal sealed class ProcessorMemoryCollector : Collector
                 ctx.Finding(Severity.Info, "Memory", "Mixed memory sticks", "The sticks have different part numbers or sizes. Mismatched RAM can cause instability; check this if there are crashes.");
             }
 
-            var slow = sticks.Where(d => d.Int("Speed") is > 0 && d.Int("ConfiguredClockSpeed") is > 0 && d.Int("ConfiguredClockSpeed") < d.Int("Speed") * 0.9).ToList();
+            // Soldered LPDDR has no XMP and laptop makers often run it below the chip's rating by design.
+            var slow = sticks.Where(d => d.Int("Speed") is > 0 && d.Int("ConfiguredClockSpeed") is > 0 && d.Int("ConfiguredClockSpeed") < d.Int("Speed") * 0.9
+                    && !WindowsNames.MemoryType(d.Int("SMBIOSMemoryType") ?? 0).StartsWith("LPDDR", StringComparison.Ordinal))
+                .ToList();
             if (slow.Count > 0)
             {
                 ctx.Finding(Severity.Info, "Memory", "Memory runs below its rated speed",

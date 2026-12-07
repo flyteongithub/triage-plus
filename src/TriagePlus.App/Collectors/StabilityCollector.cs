@@ -269,9 +269,13 @@ internal sealed partial class StabilityCollector : Collector
     {
         ctx.Try("App crashes", () =>
         {
+            // Each source only counts for its own crash ID: .NET apps also log ordinary messages as ".NET Runtime" 1000.
+            var query = "*[System[((Provider[@Name='Application Error'] and EventID=1000)"
+                + " or (Provider[@Name='Application Hang'] and EventID=1002)"
+                + $" or (Provider[@Name='.NET Runtime'] and EventID=1026)) and {EventLogs.Within(days)}]]";
             var events = EventLogs.Read(
                 "Application",
-                EventLogs.ProviderQuery(["Application Error", "Application Hang", ".NET Runtime"], [1000, 1002, 1026], days),
+                query,
                 3000,
                 ctx.Token,
                 messages: true,
