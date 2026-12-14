@@ -143,9 +143,9 @@ internal sealed class ThermalsCollector : Collector
         var cpuTemps = tracks.Values.Any(t => t.Kind == HardwareType.Cpu && t.Type == SensorType.Temperature);
         if (!cpuTemps)
         {
-            s.Note(pawnIo
+            s.Text(pawnIo
                 ? "PawnIO is installed but no CPU temperature was readable; this CPU may not be supported."
-                : "CPU, motherboard and RAM temperatures need the PawnIO driver, which Triage+ doesn't install. Install it with: winget install namazso.PawnIO (signed; also used by LibreHardwareMonitor and Fan Control), then run Triage+ again.");
+                : "No CPU temperature: CPU, motherboard and RAM temperatures need the PawnIO driver, which Triage+ doesn't install. Install it with: winget install namazso.PawnIO (signed; also used by LibreHardwareMonitor and Fan Control), then run Triage+ again.");
         }
 
         var temps = tracks.Values.Where(t => t.Type == SensorType.Temperature).OrderBy(t => Order(t.Kind)).ThenBy(t => t.Component).ThenByDescending(t => t.High).ToList();
