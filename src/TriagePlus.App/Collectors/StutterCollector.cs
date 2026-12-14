@@ -66,6 +66,12 @@ internal sealed partial class StutterCollector : Collector
         ["MBAMService"] = ("Third-party antivirus", "Malwarebytes real-time protection."),
     };
 
+    /// <summary>Programs Triage+ itself starts or keeps busy while collecting, left out of the background CPU check.</summary>
+    private static readonly HashSet<string> OwnTools = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Idle", "System", "WmiPrvSE", "dxdiag", "dxdiagn", "powercfg", "netsh", "nvidia-smi", "bcdedit", "fsutil", "wevtutil", "conhost", "msinfo32", "sfc", "dism", "DismHost",
+    };
+
     public override string Id => "stutter";
 
     public override string Title => "Stutter and lag checks";
@@ -136,7 +142,7 @@ internal sealed partial class StutterCollector : Collector
                 overlays.Count > 0 ? "Turn off in-game overlays and instant replay to test." : null);
 
             busy = sample
-                .Where(p => p.Cpu >= 0.03 && !p.Name.StartsWith("TriagePlus", StringComparison.OrdinalIgnoreCase) && p.Name is not "Idle" and not "System")
+                .Where(p => p.Cpu >= 0.03 && !p.Name.StartsWith("TriagePlus", StringComparison.OrdinalIgnoreCase) && !OwnTools.Contains(p.Name))
                 .OrderByDescending(p => p.Cpu)
                 .Take(8)
                 .ToList();
@@ -170,7 +176,8 @@ internal sealed partial class StutterCollector : Collector
             {
                 if (p.Received == 0)
                 {
-                    Add("Network", $"Ping {p.Label}", $"No replies from {p.Target}", Verdict.Problem, "Nothing came back. Check the connection.");
+                    Add("Network", $"Ping {p.Label}", $"No replies from {p.Target}", Verdict.Check,
+                        "Nothing came back. Some routers and firewalls block ping, so this only matters if the connection itself is failing.");
                     continue;
                 }
 
@@ -481,7 +488,10 @@ internal sealed partial class StutterCollector : Collector
             if (sticks.All(d => RatedSpeed(d.Str("PartNumber")) is null || (d.Int("ConfiguredClockSpeed") ?? 0) >= RatedSpeed(d.Str("PartNumber"))! * 0.95))
             {
                 var speed = sticks.Max(d => d.Int("ConfiguredClockSpeed") ?? 0);
-                add("Memory", "RAM speed", speed > 0 ? $"{speed} MT/s" : null, Verdict.Ok);
+                if (speed > 0)
+                {
+                    add("Memory", "RAM speed", $"{speed} MT/s", Verdict.Ok);
+                }
             }
         }
 
@@ -1046,8 +1056,15 @@ internal sealed partial class StutterCollector : Collector
     {
         using var ping = new Ping();
         var times = new List<long>();
+        var sent = 0;
         for (var i = 0; i < count; i++)
         {
+            if (i == 5 && times.Count == 0)
+            {
+                break; // Blocked or down: don't spend 40 s waiting.
+            }
+
+            sent++;
             ct.ThrowIfCancellationRequested();
             try
             {
@@ -1066,11 +1083,11 @@ internal sealed partial class StutterCollector : Collector
 
         if (times.Count == 0)
         {
-            return new PingResult(label, address.ToString(), count, 0, 0, 0, 0, 0);
+            return new PingResult(label, address.ToString(), sent, 0, 0, 0, 0, 0);
         }
 
         var jitter = times.Count > 1 ? times.Zip(times.Skip(1), (a, b) => Math.Abs(a - b)).Average() : 0;
-        return new PingResult(label, address.ToString(), count, times.Count, times.Average(), times.Min(), times.Max(), jitter);
+        return new PingResult(label, address.ToString(), sent, times.Count, times.Average(), times.Min(), times.Max(), jitter);
     }
 
     // ---------------------------------------------------------------- CPU sampling
