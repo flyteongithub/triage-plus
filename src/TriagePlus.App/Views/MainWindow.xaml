@@ -96,12 +96,14 @@
                             <DockPanel Margin="0,0,0,6">
                                 <TextBlock Text="What to collect" Style="{StaticResource SectionText}" VerticalAlignment="Center" />
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Button Content="Stutter check" Command="{Binding StutterProfileCommand}" Padding="10,2" Margin="0,0,6,0"
-                                            ToolTip="Only the parts that matter for stutter, micro-stutter and lag" />
                                     <Button Content="All" Command="{Binding SelectAllCommand}" Padding="10,2" Margin="0,0,6,0" />
                                     <Button Content="None" Command="{Binding SelectNoneCommand}" Padding="10,2" />
                                 </StackPanel>
                             </DockPanel>
+                            <TextBlock Text="Check type" Style="{StaticResource CaptionText}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding ProfileChoices}" SelectedItem="{Binding SelectedProfile}" DisplayMemberPath="Name"
+                                      IsEnabled="{Binding IsIdle}" HorizontalAlignment="Stretch" />
+                            <TextBlock Text="{Binding ProfileDescription}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,4,0,10" />
                             <ItemsControl ItemsSource="{Binding Sections}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>

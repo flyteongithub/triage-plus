@@ -28,7 +28,15 @@
 
 Type the symptoms, press **Collect**, then **Copy for Claude**. Each run saves `report.md`, a `raw` folder (full logs, crash dumps, dxdiag, battery report) and a zip in `Triage+ Reports` next to the exe.
 
-For stutter, micro-stutter or lag, press **Stutter check** first (or run `TriagePlus.exe --cli --profile stutter`). It runs only the relevant parts plus about 40 stutter checks: power plan and power mode, CPU caps and core parking, HPET and timer tweaks, Memory Integrity, single-channel RAM and XMP/EXPO, refresh rate per monitor, monitor on the motherboard instead of the GPU, GPU temperature, PCIe lanes and clock limits (NVIDIA), Game Mode and background recording, game libraries on hard drives, TRIM, GPU and storage resets, DPC/interrupt load, RGB software, overlays, third-party antivirus, Wi-Fi signal and band, adapter power saving and a router/internet ping and jitter test.
+Pick a **Check type** first:
+
+- **General PC check** (default): customer PCs. Crashes, errors, drive health, logs, everything below.
+- **Gaming PC**: the general check plus the stutter and lag checks.
+- **Stutter check only**: quick, just the stutter and lag checks with system and graphics basics.
+
+From the command line: `TriagePlus.exe --cli --profile general|gaming|stutter`. "Copy for Claude" uses a prompt that fits the check type.
+
+The stutter and lag checks cover about 40 things: power plan and power mode, CPU caps and core parking, HPET and timer tweaks, Memory Integrity, single-channel RAM and XMP/EXPO, refresh rate per monitor, monitor on the motherboard instead of the GPU, GPU temperature, PCIe lanes and clock limits (NVIDIA), Game Mode and background recording, game libraries on hard drives, TRIM, GPU and storage resets, DPC/interrupt load, RGB software, overlays, third-party antivirus, Wi-Fi signal and band, adapter power saving and a router/internet ping and jitter test.
 
 Nothing on the PC is changed.
 

@@ -108,12 +108,8 @@ internal sealed class FindingItem(Finding finding)
 
 internal sealed class MainViewModel : ObservableObject
 {
-    /// <summary>Put in front of the report by "Copy for Claude".</summary>
-    public const string ClaudePrompt =
-        "You're helping a computer repair technician diagnose a Windows PC. Below is a diagnostic report collected from it by Triage+. "
-        + "Using the reported symptoms and the evidence, give: 1) the most likely causes, ranked, with the specific evidence for each (quote times, event IDs, stop codes, values); "
-        + "2) anything in the report that rules causes out; 3) the next diagnostic steps or tests to confirm, in order; 4) the likely fix. "
-        + "Say plainly where the evidence is thin, and ask for anything else you need from the PC.\n\n";
+    private Profile selectedProfile = Profiles.General;
+    private Profile? runProfile;
 
     private string? ticket;
     private string? technician;
@@ -134,6 +130,7 @@ internal sealed class MainViewModel : ObservableObject
     public MainViewModel()
     {
         Sections = new(ReportRunner.All.Select(c => new SectionOption(c)));
+        ApplyProfile(selectedProfile);
         RunCommand = new AsyncCommand(RunAsync, () => !IsRunning && Sections.Any(s => s.IsSelected));
         CancelCommand = new RelayCommand(() => cancel?.Cancel(), () => IsRunning);
         BrowseCommand = new RelayCommand(Browse, () => !IsRunning);
@@ -142,7 +139,6 @@ internal sealed class MainViewModel : ObservableObject
         OpenFolderCommand = new RelayCommand(() => Open(Result!.Folder), () => Result is not null);
         SelectAllCommand = new RelayCommand(() => SetAll(true), () => !IsRunning);
         SelectNoneCommand = new RelayCommand(() => SetAll(false), () => !IsRunning);
-        StutterProfileCommand = new RelayCommand(SelectStutterProfile, () => !IsRunning);
     }
 
     public string ComputerName { get; } = Environment.MachineName;
@@ -175,8 +171,23 @@ internal sealed class MainViewModel : ObservableObject
 
     public ICommand SelectNoneCommand { get; }
 
-    /// <summary>Selects only the parts that matter for stutter, micro-stutter and lag.</summary>
-    public ICommand StutterProfileCommand { get; }
+    public IReadOnlyList<Profile> ProfileChoices { get; } = Profiles.All;
+
+    /// <summary>The "Check type": picking one ticks that profile's parts. The boxes can still be changed by hand afterwards.</summary>
+    public Profile SelectedProfile
+    {
+        get => selectedProfile;
+        set
+        {
+            if (value is not null && SetProperty(ref selectedProfile, value))
+            {
+                ApplyProfile(value);
+                OnPropertyChanged(nameof(ProfileDescription));
+            }
+        }
+    }
+
+    public string ProfileDescription => SelectedProfile.Description;
 
     public string? Ticket { get => ticket; set => SetProperty(ref ticket, value); }
 
@@ -269,7 +280,9 @@ internal sealed class MainViewModel : ObservableObject
             Technician = Technician,
             Symptoms = Symptoms,
             Sections = selected.Select(c => c.Id).ToHashSet(),
+            Profile = selected.Select(c => c.Id).ToHashSet().SetEquals(SelectedProfile.Sections) ? SelectedProfile.Name : $"{SelectedProfile.Name} (changed)",
         };
+        runProfile = SelectedProfile;
 
         var finished = 0;
         var progress = new Progress<CollectorProgress>(p =>
@@ -332,7 +345,7 @@ internal sealed class MainViewModel : ObservableObject
 
         try
         {
-            Clipboard.SetText(ClaudePrompt + Result.Markdown);
+            Clipboard.SetText((runProfile ?? SelectedProfile).Prompt + Result.Markdown);
             Status = $"Copied the report ({Format.Bytes(Result.Markdown.Length)}) with an analysis prompt. Paste it into Claude. The zip in the report folder has the raw logs too.";
         }
         catch (System.Runtime.InteropServices.COMException)
@@ -350,19 +363,14 @@ internal sealed class MainViewModel : ObservableObject
         }
     }
 
-    private void SelectStutterProfile()
+    private void ApplyProfile(Profile profile)
     {
         foreach (var s in Sections)
         {
-            s.IsSelected = ReportRunner.StutterProfile.Contains(s.Collector.Id);
+            s.IsSelected = profile.Sections.Contains(s.Collector.Id);
         }
 
-        ExportEvtx = false;
-        Dxdiag = false;
-        if (string.IsNullOrWhiteSpace(Symptoms))
-        {
-            Symptoms = "Stutter / micro-stutter / lag";
-        }
+        Dxdiag = profile.Dxdiag;
     }
 
     private void SetAll(bool value)

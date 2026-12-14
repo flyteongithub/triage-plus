@@ -28,6 +28,9 @@ internal sealed class RunOptions
 
     public string? Symptoms { get; init; }
 
+    /// <summary>The profile's name, shown in the report's Job section.</summary>
+    public string? Profile { get; init; }
+
     /// <summary>Collector ids to run; null runs everything.</summary>
     public IReadOnlySet<string>? Sections { get; init; }
 }

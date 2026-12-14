@@ -141,6 +141,9 @@ public sealed class ReportDocument
 
     public string? Symptoms { get; init; }
 
+    /// <summary>Which profile was run, e.g. "General PC check".</summary>
+    public string? CheckType { get; init; }
+
     public List<Finding> Findings { get; } = [];
 
     public List<Section> Sections { get; } = [];

@@ -50,7 +50,7 @@ jobs:
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'reports'
           $log = Join-Path $env:RUNNER_TEMP 'cli.txt'
-          $arguments = "--cli --out `"$out`" --ticket CI-$env:GITHUB_RUN_NUMBER --symptoms `"Smoke test on a GitHub Actions runner`""
+          $arguments = "--cli --profile gaming --out `"$out`" --ticket CI-$env:GITHUB_RUN_NUMBER --symptoms `"Smoke test on a GitHub Actions runner`""
           $p = Start-Process publish/win-x64/TriagePlus.exe -ArgumentList $arguments -RedirectStandardOutput $log -NoNewWindow -PassThru
           $null = $p.Handle
           if (-not $p.WaitForExit(900000)) { $p.Kill(); throw 'Collection did not finish in 15 minutes.' }

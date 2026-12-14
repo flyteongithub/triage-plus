@@ -27,6 +27,7 @@ public static class MarkdownRenderer
         sb.AppendLine();
 
         sb.AppendLine("## Job").AppendLine();
+        AppendField(sb, "Check type", doc.CheckType);
         AppendField(sb, "Ticket / reference", doc.Ticket);
         AppendField(sb, "Technician", doc.Technician);
         if (string.IsNullOrWhiteSpace(doc.Symptoms))

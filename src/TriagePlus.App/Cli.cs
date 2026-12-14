@@ -26,8 +26,9 @@ internal static class Cli
           --sections <a,b,...>  Only these parts: system, performance, storage, graphics, power,
                                 devices, stability, events, network, security, software, health,
                                 stutter
-          --profile stutter     Stutter and lag check: system, performance, storage, graphics,
-                                stutter and devices only (quick, no event log export)
+          --profile <name>      general  General PC check (default): everything except stutter checks
+                                gaming   General check plus the stutter and lag checks
+                                stutter  Stutter check only: system, graphics and stutter checks
           --no-evtx             Don't export .evtx logs
           --no-dumps            Don't copy crash minidumps
           --no-dxdiag           Skip dxdiag
@@ -105,6 +106,7 @@ internal static class Cli
         int days = 7;
         string? ticket = null, technician = null, symptoms = null;
         HashSet<string>? sections = null;
+        var profile = Profiles.General;
         bool evtx = true, dumps = true, dxdiag = true, sfc = false, msinfo = false;
 
         for (var i = 0; i < args.Length; i++)
@@ -140,10 +142,8 @@ internal static class Cli
 
                     break;
                 case "--profile":
-                    var profile = Next();
-                    sections = profile.Equals("stutter", StringComparison.OrdinalIgnoreCase)
-                        ? ReportRunner.StutterProfile.ToHashSet(StringComparer.OrdinalIgnoreCase)
-                        : throw new ArgumentException($"Unknown profile: {profile}. Known: stutter");
+                    var name = Next();
+                    profile = Profiles.Find(name) ?? throw new ArgumentException($"Unknown profile: {name}. Use general, gaming or stutter.");
                     break;
                 case "--no-evtx":
                     evtx = false;
@@ -172,10 +172,11 @@ internal static class Cli
             Ticket = ticket,
             Technician = technician,
             Symptoms = symptoms,
-            Sections = sections,
+            Sections = sections ?? profile.Sections.ToHashSet(StringComparer.OrdinalIgnoreCase),
+            Profile = sections is null ? profile.Name : "Custom selection",
             ExportEvtx = evtx,
             CopyDumps = dumps,
-            Dxdiag = dxdiag,
+            Dxdiag = dxdiag && profile.Dxdiag,
             Sfc = sfc,
             Msinfo = msinfo,
         };

@@ -33,9 +33,6 @@ internal static class ReportRunner
         ?? "0.0.0";
 
     /// <summary>Every part, in the order it appears in the report.</summary>
-    /// <summary>The parts the "Stutter and lag" profile runs.</summary>
-    public static IReadOnlySet<string> StutterProfile { get; } = new HashSet<string> { "system", "performance", "storage", "graphics", "stutter", "devices" };
-
     public static IReadOnlyList<Collector> All { get; } =
     [
         new SystemCollector(),
@@ -74,6 +71,7 @@ internal static class ReportRunner
             Ticket = options.Ticket,
             Technician = options.Technician,
             Symptoms = options.Symptoms,
+            CheckType = options.Profile,
         };
 
         var selected = All.Where(c => options.Sections is null || options.Sections.Contains(c.Id)).ToList();
