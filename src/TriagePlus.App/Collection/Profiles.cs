@@ -8,18 +8,33 @@ internal sealed record Profile(string Id, string Name, string Description, IRead
 
 internal static class Profiles
 {
+    // The prompt "Copy for Claude" puts in front of the report. Shared rules first, then what each check type focuses on.
+    private const string Rules =
+        "You're helping a computer repair technician with a Windows PC. Below is a read-only diagnostic report collected by Triage+.\n\n"
+        + "How to answer:\n"
+        + "- Start with a one or two sentence verdict: is something wrong, and what matters most.\n"
+        + "- If no symptoms were entered, treat it as a health check: say what needs action and what is fine. Don't invent a fault to explain.\n"
+        + "- Group what you find as: Fix now, Worth doing, and Fine or ignore. Rank by impact on the reported symptoms (or on reliability if there are none).\n"
+        + "- For every cause, quote the evidence (times, event IDs, stop codes, values) and say how confident you are. Keep fact and inference apart.\n"
+        + "- Check that the evidence can explain the symptom: an event that happened 10 times in 10 days can't explain constant stutter; a fault on a device with nothing plugged in can't affect the user.\n"
+        + "- Say what the report rules out, and where it can't tell (measured at idle, outside the event window, not run as admin).\n"
+        + "- Give exact steps: commands, settings paths and what to look for after. One change at a time where testing matters, with how to test.\n"
+        + "- Treat these as normal background noise unless the symptoms point at them: DistributedCOM 10016/10010/10029, Windows Firewall 2042, Downloaded Maps Manager 7023, Perflib warnings, VSS errors during shutdown, and devices disabled on purpose (Code 22).\n"
+        + "- If the PC runs a modified Windows (AtlasOS and similar) or tweak tools, say which findings may come from that, and don't assume the tool's documentation matches the installed version.\n"
+        + "- Only ask for more information if it would change the answer, and say exactly what to collect.\n"
+        + "- Be concise: short sections, tables where they help, no filler.\n\n";
+
     private const string GeneralPrompt =
-        "You're helping a computer repair technician diagnose a Windows PC. Below is a diagnostic report collected from it by Triage+. "
-        + "Using the reported symptoms and the evidence, give: 1) the most likely causes, ranked, with the specific evidence for each (quote times, event IDs, stop codes, values); "
-        + "2) anything in the report that rules causes out; 3) the next diagnostic steps or tests to confirm, in order; 4) the likely fix. "
-        + "Say plainly where the evidence is thin, and ask for anything else you need from the PC.\n\n";
+        Rules + "Focus: crashes, freezes, errors, drive and hardware health, and anything the customer reported.\n\n";
+
+    private const string GamingPrompt =
+        Rules + "Focus: as a general check, plus the \"Stutter and lag checks\" section and its driver latency trace. Tie any performance or stutter complaint to specific settings, drivers or hardware states. "
+        + "If the trace was taken at idle, say so and that it needs a run with the game open to judge stutter.\n\n";
 
     private const string StutterPrompt =
-        "You're helping a PC technician fix stutter, micro-stutter or lag on a Windows gaming PC. Below is a Triage+ report focused on stutter and lag. "
-        + "Using the reported symptoms and the evidence, give: 1) the settings, hardware states or background software most likely causing it, ranked, with the specific evidence for each; "
-        + "2) what is fine and can be ruled out; 3) the exact changes to make, in order, one at a time, with how to test after each; "
-        + "4) what to measure next if the report can't tell (for example LatencyMon for driver latency, PresentMon or CapFrameX for frame times, HWiNFO for temperatures and clocks under load). "
-        + "Say plainly where the evidence is thin.\n\n";
+        Rules + "Focus: stutter, micro-stutter and lag on a gaming PC. Rank the settings, drivers, hardware states or background software most likely to cause it, "
+        + "give the changes to make one at a time with how to test each, and say what to measure next if the report can't tell "
+        + "(LatencyMon or the Triage+ latency trace with the game open, PresentMon or CapFrameX for frame times, HWiNFO for temperatures and clocks under load).\n\n";
 
     public static Profile General { get; } = new(
         "general",
@@ -35,7 +50,7 @@ internal static class Profiles
         "The full general check plus the stutter and lag checks.",
         Collectors().ToHashSet(),
         Dxdiag: true,
-        GeneralPrompt.TrimEnd() + " This is a gaming PC: also go through the \"Stutter and lag checks\" section, including the driver latency trace, and tie any performance or stutter complaint to specific settings, drivers or hardware states.\n\n",
+        GamingPrompt,
         LatencySeconds: 60);
 
     public static Profile Stutter { get; } = new(
