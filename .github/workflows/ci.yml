@@ -95,7 +95,7 @@ jobs:
           foreach ($pair in @(@('win-x64', 'win'), @('win-arm64', 'win-arm64'))) {
             $rid, $channel = $pair
             vpk pack --packId TriagePlus --packVersion $version --packDir "publish/$rid" --mainExe TriagePlus.exe `
-              --packTitle 'Triage+' --packAuthors 'The iT Store' --icon src/TriagePlus.App/Assets/TriagePlus.ico `
+              --packTitle 'Triage+' --packAuthors 'flyteongithub' --icon src/TriagePlus.App/Assets/TriagePlus.ico `
               --runtime $rid --channel $channel --noPortable --skipVeloAppCheck --outputDir velopack
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
