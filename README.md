@@ -3,7 +3,7 @@
   Triage+
 </h1>
 
-<p align="center">Collects a Windows PC's logs and system info into one report you can paste into Claude.</p>
+<p align="center">Collects a Windows PC's logs and system info into one report you can paste into the AI chat of your choice.</p>
 
 <p align="center">
   <a href="https://github.com/flyteongithub/triage-plus/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/flyteongithub/triage-plus?include_prereleases&label=download"></a>
@@ -29,15 +29,16 @@ Neither is code-signed, so on **"Windows protected your PC"** click **More info*
 
 ## Use
 
-Pick a check, type the symptoms (or leave them empty for a health check), press **Start check**, then **Copy for Claude**. The right-hand side shows what the chosen check covers, how long it takes and the settings for the run; afterwards it shows a verdict, counts and the findings. Each run saves `report.md`, a `raw` folder (full logs, crash dumps, dxdiag, battery report) and a zip in `Triage+ Reports`.
+Pick a check, type the symptoms (or leave them empty for a health check), press **Start check**, then **Copy for AI** and paste it into Claude, ChatGPT, Gemini or any other AI chat. The right-hand side shows what the chosen check covers, how long it takes and the settings for the run; afterwards it shows a verdict, counts and the findings. Each run saves `report.md`, a `raw` folder (full logs, crash dumps, dxdiag, battery report) and a zip in `Triage+ Reports`.
 
 The check types:
 
 - **General PC check** (default): customer PCs. Crashes, errors, drive health, logs, everything below.
 - **Gaming PC**: the general check plus the stutter and lag checks.
-- **Stutter check only**: quick, just the stutter and lag checks with system and graphics basics.
+- **Stutter check only**: quick, just the stutter and lag checks with system, graphics and temperature basics.
+- **Temperature check**: temperatures, fans and power, recorded for 10 minutes while you run a game or stress test.
 
-From the command line: `TriagePlus.exe --cli --profile general|gaming|stutter`. "Copy for Claude" uses a prompt that fits the check type.
+From the command line: `TriagePlus.exe --cli --profile general|gaming|stutter|thermal`. "Copy for AI" adds a prompt that fits the check type.
 
 The stutter and lag checks cover about 40 things: power plan and power mode, CPU caps and core parking, HPET and timer tweaks, Memory Integrity, single-channel RAM and XMP/EXPO, refresh rate per monitor, monitor on the motherboard instead of the GPU, GPU temperature, PCIe lanes and clock limits (NVIDIA), Game Mode and background recording, game libraries on hard drives, TRIM, GPU and storage resets, DPC/interrupt load, RGB software, overlays, third-party antivirus, Wi-Fi signal and band, adapter power saving and a router/internet ping and jitter test. Gaming and stutter checks also run a 60-second driver latency trace like LatencyMon: the longest DPC and interrupt per driver, and hard page faults per program (`--latency <seconds>`, 0 to skip).
 
@@ -48,7 +49,7 @@ Collecting changes nothing on the PC. The only things Triage+ installs are itsel
 - **Findings:** automatic checks like a failing or full drive, worn battery, blue screens, driver problems, no antivirus or BitLocker being on
 - System, CPU, RAM sticks, GPU, monitors, BIOS, uptime, activation
 - Drive health (SMART and NVMe), free space
-- Temperatures, fans and power for CPU, GPU (core, hot spot, memory), drives, RAM and motherboard, with lowest and highest values. A 15-second sample by default; tick "Record temperatures for 10 minutes" (or `--thermal <seconds>`) and run a game or stress test for load temperatures. CPU, motherboard and RAM sensors need the free PawnIO driver: the window offers to install it (it checks the download is signed by PawnIO's author), or use `winget install namazso.PawnIO`. FACEIT anti-cheat blocks PawnIO, so skip it on PCs that play FACEIT games
+- Temperatures, fans and power for CPU, GPU (core, hot spot, memory), drives, RAM and motherboard, with lowest, highest and average values. CPU and GPU load are measured during the sample, so readings are judged as idle, light load or under load by what was actually running, and drives are judged against their own warning temperature. A 15-second sample by default; tick "Record temperatures for 10 minutes" (or `--thermal <seconds>`) and run a game or stress test for load temperatures. CPU, motherboard and RAM sensors need the free PawnIO driver: the window offers to install it (it checks the download is signed by PawnIO's author), or use `winget install namazso.PawnIO`. FACEIT anti-cheat blocks PawnIO, so skip it on PCs that play FACEIT games
 - Blue screens, unexpected shutdowns, hardware (WHEA) and disk errors, program crashes, recent installs
 - Event log errors and warnings, grouped with counts
 - Network and DNS tests, Wi-Fi drops, proxy, hosts file

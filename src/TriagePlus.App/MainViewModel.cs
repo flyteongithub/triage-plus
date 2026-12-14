@@ -154,7 +154,7 @@ internal sealed class MainViewModel : ObservableObject
         RunCommand = new AsyncCommand(RunAsync, () => !IsRunning && Sections.Any(s => s.IsSelected));
         CancelCommand = new RelayCommand(() => cancel?.Cancel(), () => IsRunning);
         BrowseCommand = new RelayCommand(Browse, () => !IsRunning);
-        CopyCommand = new RelayCommand(CopyForClaude, () => Result is not null);
+        CopyCommand = new RelayCommand(CopyForAi, () => Result is not null);
         OpenReportCommand = new RelayCommand(() => Open(Result!.ReportPath), () => Result is not null);
         OpenFolderCommand = new RelayCommand(() => Open(Result!.Folder), () => Result is not null);
         SelectAllCommand = new RelayCommand(() => SetAll(true), () => !IsRunning);
@@ -180,7 +180,7 @@ internal sealed class MainViewModel : ObservableObject
     public bool IsCustom => !Sections.Where(s => s.IsSelected).Select(s => s.Collector.Id).ToHashSet().SetEquals(SelectedProfile.Sections);
 
     public string SelectionText =>
-        $"{Sections.Count(s => s.IsSelected)} of {Sections.Count} parts" + (IsCustom ? " (changed by hand)" : string.Empty);
+        $"{Sections.Count(s => s.IsSelected)} of {Sections.Count} areas" + (IsCustom ? " (changed by hand)" : string.Empty);
 
     public string EstimateText
     {
@@ -295,9 +295,9 @@ internal sealed class MainViewModel : ObservableObject
         : "Nothing flagged";
 
     public string VerdictDetail => Result is null ? string.Empty
-        : CriticalCount > 0 ? "Critical findings below. Copy for Claude for a full diagnosis."
-        : WarningCount > 0 ? "Warnings below are leads, not conclusions. Copy for Claude to weigh them."
-        : "The automatic checks found nothing. Copy for Claude for a second look at the full report.";
+        : CriticalCount > 0 ? "Critical findings below. Copy for AI for a full diagnosis."
+        : WarningCount > 0 ? "Warnings below are leads, not conclusions. Copy for AI to weigh them."
+        : "The automatic checks found nothing. Copy for AI for a second look at the full report.";
 
     public Brush VerdictBrush => (Brush)Application.Current.Resources[CriticalCount > 0 ? "CriticalBrush" : WarningCount > 0 ? "WarningBrush" : "GoodBrush"];
 
@@ -434,7 +434,7 @@ internal sealed class MainViewModel : ObservableObject
 
     public IReadOnlyList<Profile> ProfileChoices { get; } = Profiles.All;
 
-    /// <summary>The "Check type": picking one ticks that profile's parts. The boxes can still be changed by hand afterwards.</summary>
+    /// <summary>The "Check type": picking one ticks that profile's areas. The boxes can still be changed by hand afterwards.</summary>
     public Profile SelectedProfile
     {
         get => selectedProfile;
@@ -606,7 +606,7 @@ internal sealed class MainViewModel : ObservableObject
         }
     }
 
-    private void CopyForClaude()
+    private void CopyForAi()
     {
         if (Result is null)
         {
@@ -616,7 +616,7 @@ internal sealed class MainViewModel : ObservableObject
         try
         {
             Clipboard.SetText((runProfile ?? SelectedProfile).Prompt + Result.Markdown);
-            Status = $"Copied the report ({Format.Bytes(Result.Markdown.Length)}) with an analysis prompt. Paste it into Claude. The zip in the report folder has the raw logs too.";
+            Status = $"Copied the report ({Format.Bytes(Result.Markdown.Length)}) with an analysis prompt. Paste it into the AI chat of your choice (Claude, ChatGPT, Gemini, Copilot). The zip in the report folder has the raw logs too.";
         }
         catch (System.Runtime.InteropServices.COMException)
         {
@@ -642,6 +642,7 @@ internal sealed class MainViewModel : ObservableObject
 
         Dxdiag = profile.Dxdiag;
         LatencyTest = profile.LatencySeconds > 0;
+        LongThermal = profile.ThermalSeconds >= 120;
     }
 
     private void SetAll(bool value)

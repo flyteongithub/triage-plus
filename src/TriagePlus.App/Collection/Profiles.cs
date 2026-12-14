@@ -11,12 +11,15 @@ internal sealed record Profile(string Id, string Name, string Description, IRead
     /// <summary>Typical run time with default options, in minutes.</summary>
     public int Minutes { get; init; } = 3;
 
+    /// <summary>How long to sample temperatures by default: a short snapshot, or a recording for the temperature check.</summary>
+    public int ThermalSeconds { get; init; } = 15;
+
     public override string ToString() => Name;
 }
 
 internal static class Profiles
 {
-    // The prompt "Copy for Claude" puts in front of the report. Shared rules first, then what each check type focuses on.
+    // The prompt "Copy for AI" puts in front of the report. Shared rules first, then what each check type focuses on.
     private const string Rules =
         "You're helping a computer repair technician with a Windows PC. Below is a read-only diagnostic report collected by Triage+.\n\n"
         + "How to answer:\n"
@@ -28,7 +31,7 @@ internal static class Profiles
         + "- Say what the report rules out, and where it can't tell (measured at idle, outside the event window, not run as admin).\n"
         + "- Give exact steps: commands, settings paths and what to look for after. One change at a time where testing matters, with how to test.\n"
         + "- Treat these as normal background noise unless the symptoms point at them: DistributedCOM 10016/10010/10029, Windows Firewall 2042, Downloaded Maps Manager 7023, Perflib warnings, VSS errors during shutdown, and devices disabled on purpose (Code 22).\n"
-        + "- Temperatures from a 15-second sample are near idle; don't call cooling fine for gaming or load from them alone. Missing CPU temperatures mean the PawnIO driver isn't installed, not a fault.\n"
+        + "- The temperatures section states the CPU and GPU load measured while sampling and judges readings against it. A short sample can't show sustained-load temperatures; don't call cooling fine for gaming from an idle or 15-second sample. Missing CPU temperatures mean the PawnIO driver isn't installed, not a fault.\n"
         + "- If the PC runs a modified Windows (AtlasOS and similar) or tweak tools, say which findings may come from that, and don't assume the tool's documentation matches the installed version.\n"
         + "- Only ask for more information if it would change the answer, and say exactly what to collect.\n"
         + "- Be concise: short sections, tables where they help, no filler.\n\n";
@@ -44,6 +47,11 @@ internal static class Profiles
         Rules + "Focus: stutter, micro-stutter and lag on a gaming PC. Rank the settings, drivers, hardware states or background software most likely to cause it, "
         + "give the changes to make one at a time with how to test each, and say what to measure next if the report can't tell "
         + "(LatencyMon or the Triage+ latency trace with the game open, PresentMon or CapFrameX for frame times, HWiNFO for temperatures and clocks under load).\n\n";
+
+    private const string ThermalPrompt =
+        Rules + "Focus: temperatures and cooling. Say whether each component runs too hot for the load that was measured, how close it gets to throttling, "
+        + "whether fans respond, and what to change (cooler mounting, paste, fan curves, airflow, dust), in order of likely impact. "
+        + "If the load was too light to judge cooling, say so and how to re-test (the 10-minute recording with a game or stress test such as Cinebench, OCCT or FurMark).\n\n";
 
     public static Profile General { get; } = new(
         "general",
@@ -86,7 +94,21 @@ internal static class Profiles
         Minutes = 2,
     };
 
-    public static IReadOnlyList<Profile> All { get; } = [General, Gaming, Stutter];
+    public static Profile Thermal { get; } = new(
+        "thermal",
+        "Temperature check",
+        "Temperatures, fans and power for every component, recorded for 10 minutes. Start a game, benchmark or stress test after pressing Start. Untick the recording for a quick snapshot.",
+        new HashSet<string> { "system", "thermals" },
+        Dxdiag: false,
+        ThermalPrompt)
+    {
+        Glyph = "\uE9CA",
+        BestFor = "Overheating, throttling, loud fans, after a repaste",
+        Minutes = 11,
+        ThermalSeconds = 600,
+    };
+
+    public static IReadOnlyList<Profile> All { get; } = [General, Gaming, Stutter, Thermal];
 
     public static Profile? Find(string id) => All.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 

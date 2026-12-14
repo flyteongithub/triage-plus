@@ -108,7 +108,7 @@
                     <TextBlock Text="Administrator" Foreground="White" FontSize="11" />
                 </Border>
                 <Border Margin="10,0,0,0" Padding="8,2" CornerRadius="10" Background="{StaticResource WarningBrush}" VerticalAlignment="Center"
-                        ToolTip="Some parts need admin rights and will be missing. Right-click the app and choose Run as administrator.">
+                        ToolTip="Some areas need admin rights and will be missing. Right-click the app and choose Run as administrator.">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Visibility" Value="Collapsed" />
@@ -142,7 +142,7 @@
                                 <Border Style="{StaticResource StepNumber}">
                                     <TextBlock Text="1" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock Text="Choose a check" Style="{StaticResource SectionText}" VerticalAlignment="Center" />
+                                <TextBlock Text="Choose a check type" Style="{StaticResource SectionText}" VerticalAlignment="Center" />
                             </StackPanel>
                             <ListBox ItemsSource="{Binding ProfileChoices}" SelectedItem="{Binding SelectedProfile}"
                                      BorderThickness="0" Background="Transparent" Padding="0"
@@ -231,7 +231,7 @@
                                         <TextBlock Text="3" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Parts and options" Style="{StaticResource SectionText}" />
+                                        <TextBlock Text="Areas and options" Style="{StaticResource SectionText}" />
                                         <TextBlock Text="{Binding SelectionText}" Style="{StaticResource CaptionText}" />
                                     </StackPanel>
                                 </StackPanel>
@@ -264,10 +264,10 @@
                                 <CheckBox IsChecked="{Binding CopyDumps}" Content="Copy the newest crash minidumps" Margin="0,3" />
 
                                 <DockPanel Margin="0,12,0,4">
-                                    <TextBlock Text="PARTS" Style="{StaticResource GroupLabel}" Margin="0" VerticalAlignment="Center" />
+                                    <TextBlock Text="AREAS" Style="{StaticResource GroupLabel}" Margin="0" VerticalAlignment="Center" />
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                                         <Button Content="Reset" Command="{Binding ResetProfileCommand}" Padding="10,2" Margin="0,0,6,0"
-                                                ToolTip="Back to the parts the chosen check includes" />
+                                                ToolTip="Back to the areas the chosen check type includes" />
                                         <Button Content="All" Command="{Binding SelectAllCommand}" Padding="10,2" Margin="0,0,6,0" />
                                         <Button Content="None" Command="{Binding SelectNoneCommand}" Padding="10,2" />
                                     </StackPanel>
@@ -378,7 +378,7 @@
 
                             <TextBlock Text="AFTERWARDS" Style="{StaticResource GroupLabel}" />
                             <TextBlock TextWrapping="Wrap" LineHeight="20" Opacity="0.85">
-                                Press <Bold>Copy for Claude</Bold> and paste into a chat: it adds a prompt tuned for this check type. The report folder also has a .zip with the raw logs to upload.
+                                Press <Bold>Copy for AI</Bold> and paste into the AI chat of your choice (Claude, ChatGPT, Gemini, Copilot): it adds a prompt tuned for this check type. The report folder also has a .zip with the raw logs to upload.
                             </TextBlock>
                         </StackPanel>
                     </ScrollViewer>
@@ -389,7 +389,7 @@
                             <TextBlock Style="{StaticResource HeaderText}">
                                 <Run Text="Running: " /><Run Text="{Binding SelectedProfile.Name, Mode=OneWay}" />
                             </TextBlock>
-                            <TextBlock Text="Parts run four at a time. Hover a part for details." Style="{StaticResource CaptionText}" />
+                            <TextBlock Text="Areas run four at a time. Hover one for details." Style="{StaticResource CaptionText}" />
                         </StackPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding Progress}" ItemTemplate="{StaticResource ProgressTemplate}" ItemsPanel="{StaticResource TwoColumns}" />
@@ -430,10 +430,10 @@
                                     <TextBlock Text="Notes" Style="{StaticResource CaptionText}" />
                                 </StackPanel>
                             </Border>
-                            <Border Style="{StaticResource Tile}" ToolTip="Parts that couldn't read everything. See Collection notes in the report.">
+                            <Border Style="{StaticResource Tile}" ToolTip="Areas that couldn't read everything. See Collection notes in the report.">
                                 <StackPanel>
                                     <TextBlock Text="{Binding GapCount}" Style="{StaticResource TileNumber}" />
-                                    <TextBlock Text="Parts with gaps" Style="{StaticResource CaptionText}" />
+                                    <TextBlock Text="Areas with gaps" Style="{StaticResource CaptionText}" />
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
@@ -490,11 +490,11 @@
                 <Button Content="Open report" Command="{Binding OpenReportCommand}" Margin="0,0,8,0" Padding="14,6"
                         Visibility="{Binding ShowResults, Converter={StaticResource BoolToVisibility}}" />
                 <Button Command="{Binding CopyCommand}" Padding="18,6" Style="{DynamicResource AccentButtonStyle}"
-                        ToolTip="Copies the report with an analysis prompt for this check type, ready to paste into Claude."
+                        ToolTip="Copies the report with an analysis prompt for this check type, ready to paste into any AI chat."
                         Visibility="{Binding ShowResults, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <TextBlock Text="Copy for Claude" />
+                        <TextBlock Text="Copy for AI" />
                     </StackPanel>
                 </Button>
                 <Button Content="Cancel" Command="{Binding CancelCommand}" Padding="14,6"

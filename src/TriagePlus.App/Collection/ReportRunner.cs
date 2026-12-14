@@ -32,7 +32,7 @@ internal static class ReportRunner
         typeof(ReportRunner).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? "0.0.0";
 
-    /// <summary>Every part, in the order it appears in the report.</summary>
+    /// <summary>Every area, in the order it appears in the report.</summary>
     public static IReadOnlyList<Collector> All { get; } =
     [
         new SystemCollector(),
@@ -102,13 +102,13 @@ internal static class ReportRunner
         {
             doc.Sections.Add(sections[index]!);
             doc.Outcomes.Add(outcomes[index]!);
-            doc.Findings.AddRange(findings[collector.Id]);
+            doc.Findings.AddRange(Merge(findings[collector.Id]));
         }
 
         if (!doc.IsAdministrator)
         {
             doc.Findings.Insert(0, new Finding(Severity.Warning, "Triage+", "Not run as administrator",
-                "Event log exports, drive health, TPM, BitLocker, Defender and DISM need admin rights, so parts of this report are missing."));
+                "Event log exports, drive health, TPM, BitLocker, Defender and DISM need admin rights, so some of this report is missing."));
         }
 
         doc.RawFiles.AddRange(rawFiles.Distinct());
@@ -168,7 +168,7 @@ internal static class ReportRunner
             state = CollectorState.TimedOut;
             detail = $"Stopped after {Format.Duration(timeout)}; what it had collected is kept.";
             section = Snapshot(ctx.Section);
-            section.Note($"This part timed out after {Format.Duration(timeout)}, so it may be incomplete.");
+            section.Note($"This area timed out after {Format.Duration(timeout)}, so it may be incomplete.");
         }
         else
         {
@@ -178,7 +178,7 @@ internal static class ReportRunner
                 section = ctx.Section;
                 var notes = section.Blocks.OfType<NoteBlock>().Count();
                 state = notes > 0 ? CollectorState.Problems : CollectorState.Done;
-                detail = notes > 0 ? $"{notes} part(s) couldn't be read; see the notes in that section." : null;
+                detail = notes > 0 ? $"{notes} item(s) couldn't be read; see the notes in that section." : null;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -189,7 +189,7 @@ internal static class ReportRunner
                 state = CollectorState.Failed;
                 detail = Wmi.Describe(ex);
                 section = ctx.Section;
-                section.Note($"This part failed: {ex.GetType().Name}: {ex.Message}");
+                section.Note($"This area failed: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -221,4 +221,17 @@ internal static class ReportRunner
         copy.Blocks.AddRange(blocks);
         return copy;
     }
+
+    /// <summary>One finding per problem: the same advice for several devices (two RAM sticks, two drives) becomes one line.</summary>
+    internal static IEnumerable<Finding> Merge(IEnumerable<Finding> findings) =>
+        findings
+            .GroupBy(f => (f.Severity, f.Area, Detail: string.IsNullOrWhiteSpace(f.Detail) ? f.Title : f.Detail))
+            .Select(g => g.Count() == 1
+                ? g.First()
+                : g.First() with
+                {
+                    Title = string.Join("; ", g.Select(f => f.Title).Distinct()) is var joined && joined.Length <= 220
+                        ? joined
+                        : $"{g.First().Title} (and {g.Count() - 1} similar)",
+                });
 }

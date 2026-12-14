@@ -23,16 +23,17 @@ internal static class Cli
           --ticket <text>       Ticket or job reference
           --technician <name>   Technician name
           --symptoms <text>     What the customer reported
-          --sections <a,b,...>  Only these parts: system, performance, storage, graphics, power,
-                                devices, stability, events, network, security, risks, software, health,
-                                stutter
+          --sections <a,b,...>  Only these areas: system, performance, storage, graphics, thermals,
+                                power, devices, stability, events, network, security, risks, software,
+                                health, stutter
           --profile <name>      general  General PC check (default): everything except stutter checks
                                 gaming   General check plus the stutter and lag checks
-                                stutter  Stutter check only: system, graphics and stutter checks
+                                stutter  Stutter check only: system, graphics, temperatures and stutter checks
+                                thermal  Temperature check: system and temperatures, 10-minute recording
           --latency <seconds>   Driver latency trace length (LatencyMon-style; default 60 for
                                 gaming and stutter, 0 to skip)
-          --thermal <seconds>   How long to record temperatures (default 15; e.g. 600 while
-                                running a game or stress test)
+          --thermal <seconds>   How long to record temperatures (default 15, or 600 for the
+                                thermal check; run a game or stress test meanwhile)
           --no-evtx             Don't export .evtx logs
           --no-dumps            Don't copy crash minidumps
           --no-dxdiag           Skip dxdiag
@@ -66,7 +67,7 @@ internal static class Cli
             return 2;
         }
 
-        Console.WriteLine($"Triage+ {ReportRunner.Version} on {Environment.MachineName}{(Native.IsAdministrator() ? string.Empty : " (NOT administrator: some parts will be missing)")}");
+        Console.WriteLine($"Triage+ {ReportRunner.Version} on {Environment.MachineName}{(Native.IsAdministrator() ? string.Empty : " (NOT administrator: some areas will be missing)")}");
         var titles = ReportRunner.All.ToDictionary(c => c.Id, c => c.Title);
         var progress = new SyncProgress<CollectorProgress>(p =>
         {
@@ -112,7 +113,7 @@ internal static class Cli
         HashSet<string>? sections = null;
         var profile = Profiles.General;
         int? latency = null;
-        var thermal = 15;
+        int? thermal = null;
         bool evtx = true, dumps = true, dxdiag = true, sfc = false, msinfo = false;
 
         for (var i = 0; i < args.Length; i++)
@@ -192,7 +193,7 @@ internal static class Cli
             Sfc = sfc,
             Msinfo = msinfo,
             LatencySeconds = latency ?? profile.LatencySeconds,
-            ThermalSeconds = thermal,
+            ThermalSeconds = thermal ?? profile.ThermalSeconds,
         };
     }
 
