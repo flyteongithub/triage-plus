@@ -60,7 +60,7 @@ jobs:
           $report = Get-ChildItem $out -Recurse -Filter report.md | Select-Object -First 1
           if (-not $report) { throw 'No report.md was written.' }
           $text = Get-Content $report.FullName -Raw
-          foreach ($heading in '## Findings', '## System', '## Storage', '## Stutter and lag checks', '## Crashes and stability', '## Event logs', '## Network', '## Security', '## Collection notes') {
+          foreach ($heading in '## Findings', '## System', '## Storage', '## Stutter and lag checks', '## Crashes and stability', '## Event logs', '## Network', '## Security', '## Remote access, tampering and support status', '## Collection notes') {
             if (-not $text.Contains($heading)) { throw "The report is missing '$heading'." }
           }
 

@@ -46,6 +46,7 @@ internal static class ReportRunner
         new EventLogCollector(),
         new NetworkCollector(),
         new SecurityCollector(),
+        new RisksCollector(),
         new SoftwareCollector(),
         new HealthChecksCollector(),
     ];

@@ -24,7 +24,7 @@ internal static class Cli
           --technician <name>   Technician name
           --symptoms <text>     What the customer reported
           --sections <a,b,...>  Only these parts: system, performance, storage, graphics, power,
-                                devices, stability, events, network, security, software, health,
+                                devices, stability, events, network, security, risks, software, health,
                                 stutter
           --profile <name>      general  General PC check (default): everything except stutter checks
                                 gaming   General check plus the stutter and lag checks

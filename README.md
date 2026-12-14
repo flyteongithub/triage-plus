@@ -48,6 +48,7 @@ Nothing on the PC is changed.
 - Blue screens, unexpected shutdowns, hardware (WHEA) and disk errors, program crashes, recent installs
 - Event log errors and warnings, grouped with counts
 - Network and DNS tests, Wi-Fi drops, proxy, hosts file
+- Remote access tools (AnyDesk, TeamViewer and others common in scams), Defender exclusions, cleared event logs, suspicious scheduled tasks, adware, paused updates, unsupported Windows versions, restore points
 - Antivirus, Defender threats, firewall, TPM, BitLocker
 - Installed programs, startup items, services, Windows Update history
 
