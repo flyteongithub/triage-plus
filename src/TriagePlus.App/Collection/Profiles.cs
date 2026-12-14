@@ -20,6 +20,7 @@ internal static class Profiles
         + "- Say what the report rules out, and where it can't tell (measured at idle, outside the event window, not run as admin).\n"
         + "- Give exact steps: commands, settings paths and what to look for after. One change at a time where testing matters, with how to test.\n"
         + "- Treat these as normal background noise unless the symptoms point at them: DistributedCOM 10016/10010/10029, Windows Firewall 2042, Downloaded Maps Manager 7023, Perflib warnings, VSS errors during shutdown, and devices disabled on purpose (Code 22).\n"
+        + "- Temperatures from a 15-second sample are near idle; don't call cooling fine for gaming or load from them alone. Missing CPU temperatures mean the PawnIO driver isn't installed, not a fault.\n"
         + "- If the PC runs a modified Windows (AtlasOS and similar) or tweak tools, say which findings may come from that, and don't assume the tool's documentation matches the installed version.\n"
         + "- Only ask for more information if it would change the answer, and say exactly what to collect.\n"
         + "- Be concise: short sections, tables where they help, no filler.\n\n";
@@ -57,7 +58,7 @@ internal static class Profiles
         "stutter",
         "Stutter check only",
         "Quick: just the stutter and lag checks, with the system and graphics basics.",
-        new HashSet<string> { "system", "graphics", "stutter" },
+        new HashSet<string> { "system", "graphics", "thermals", "stutter" },
         Dxdiag: false,
         StutterPrompt,
         LatencySeconds: 60);

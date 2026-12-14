@@ -25,6 +25,9 @@ internal sealed class RunOptions
     /// <summary>Length of the LatencyMon-style driver latency trace in the stutter checks; 0 skips it.</summary>
     public int LatencySeconds { get; init; }
 
+    /// <summary>How long to sample temperatures. Short = a near-idle snapshot; minutes = a recording while the user games or stress-tests.</summary>
+    public int ThermalSeconds { get; init; } = 15;
+
     public string? Ticket { get; init; }
 
     public string? Technician { get; init; }

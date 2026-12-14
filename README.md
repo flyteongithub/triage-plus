@@ -44,7 +44,8 @@ Nothing on the PC is changed.
 
 - **Findings:** automatic checks like a failing or full drive, worn battery, blue screens, driver problems, no antivirus or BitLocker being on
 - System, CPU, RAM sticks, GPU, monitors, BIOS, uptime, activation
-- Drive health (SMART and NVMe), temperatures, free space
+- Drive health (SMART and NVMe), free space
+- Temperatures, fans and power for CPU, GPU (core, hot spot, memory), drives, RAM and motherboard, with lowest and highest values. A 15-second sample by default; tick "Record temperatures for 10 minutes" (or `--thermal <seconds>`) and run a game or stress test for load temperatures. CPU, motherboard and RAM sensors need the free PawnIO driver (`winget install namazso.PawnIO`); Triage+ uses it if it's there but doesn't install it
 - Blue screens, unexpected shutdowns, hardware (WHEA) and disk errors, program crashes, recent installs
 - Event log errors and warnings, grouped with counts
 - Network and DNS tests, Wi-Fi drops, proxy, hosts file
@@ -70,3 +71,7 @@ dotnet run --project src/TriagePlus.App
 ## Licence
 
 [MIT](LICENSE). Not affiliated with Microsoft.
+
+## Credits
+
+Sensor reading uses [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) and [TraceEvent](https://github.com/microsoft/perfview) (MIT).

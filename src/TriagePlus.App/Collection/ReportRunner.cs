@@ -39,6 +39,7 @@ internal static class ReportRunner
         new ProcessorMemoryCollector(),
         new StorageCollector(),
         new GraphicsCollector(),
+        new ThermalsCollector(),
         new StutterCollector(),
         new BatteryPowerCollector(),
         new DevicesCollector(),

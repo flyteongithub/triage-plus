@@ -136,6 +136,8 @@
                             <CheckBox IsChecked="{Binding Msinfo}" Content="Full msinfo32 report (slow: 1-3 min)" Margin="0,3" />
                             <CheckBox IsChecked="{Binding LatencyTest}" Margin="0,3"
                                       Content="Driver latency test, like LatencyMon (60 s, part of the stutter checks)" />
+                            <CheckBox IsChecked="{Binding LongThermal}" Margin="0,3"
+                                      Content="Record temperatures for 10 minutes (run a game or stress test meanwhile)" />
                         </StackPanel>
                     </Border>
 

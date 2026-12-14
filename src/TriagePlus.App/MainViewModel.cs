@@ -121,6 +121,7 @@ internal sealed class MainViewModel : ObservableObject
     private bool sfc;
     private bool msinfo;
     private bool latencyTest;
+    private bool longThermal;
     private string outputFolder = DefaultOutputRoot();
     private bool isRunning;
     private string status = "Ready. Nothing on this PC is changed: Triage+ only reads.";
@@ -210,6 +211,8 @@ internal sealed class MainViewModel : ObservableObject
 
     public bool LatencyTest { get => latencyTest; set => SetProperty(ref latencyTest, value); }
 
+    public bool LongThermal { get => longThermal; set => SetProperty(ref longThermal, value); }
+
     public string OutputFolder { get => outputFolder; set => SetProperty(ref outputFolder, value); }
 
     public bool IsRunning
@@ -280,6 +283,7 @@ internal sealed class MainViewModel : ObservableObject
             Sfc = Sfc,
             Msinfo = Msinfo,
             LatencySeconds = LatencyTest && selected.Any(c => c.Id == "stutter") ? 60 : 0,
+            ThermalSeconds = LongThermal ? 600 : 15,
             Ticket = Ticket,
             Technician = Technician,
             Symptoms = Symptoms,

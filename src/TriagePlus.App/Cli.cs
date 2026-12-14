@@ -31,6 +31,8 @@ internal static class Cli
                                 stutter  Stutter check only: system, graphics and stutter checks
           --latency <seconds>   Driver latency trace length (LatencyMon-style; default 60 for
                                 gaming and stutter, 0 to skip)
+          --thermal <seconds>   How long to record temperatures (default 15; e.g. 600 while
+                                running a game or stress test)
           --no-evtx             Don't export .evtx logs
           --no-dumps            Don't copy crash minidumps
           --no-dxdiag           Skip dxdiag
@@ -110,6 +112,7 @@ internal static class Cli
         HashSet<string>? sections = null;
         var profile = Profiles.General;
         int? latency = null;
+        var thermal = 15;
         bool evtx = true, dumps = true, dxdiag = true, sfc = false, msinfo = false;
 
         for (var i = 0; i < args.Length; i++)
@@ -147,6 +150,9 @@ internal static class Cli
                 case "--profile":
                     var name = Next();
                     profile = Profiles.Find(name) ?? throw new ArgumentException($"Unknown profile: {name}. Use general, gaming or stutter.");
+                    break;
+                case "--thermal":
+                    thermal = int.TryParse(Next(), out var th) && th is >= 5 and <= 3600 ? th : throw new ArgumentException("--thermal must be 5 to 3600 seconds.");
                     break;
                 case "--latency":
                     latency = int.TryParse(Next(), out var l) && l is >= 0 and <= 600 ? l : throw new ArgumentException("--latency must be 0 to 600 seconds.");
@@ -186,6 +192,7 @@ internal static class Cli
             Sfc = sfc,
             Msinfo = msinfo,
             LatencySeconds = latency ?? profile.LatencySeconds,
+            ThermalSeconds = thermal,
         };
     }
 
