@@ -33,12 +33,16 @@ internal static class ReportRunner
         ?? "0.0.0";
 
     /// <summary>Every part, in the order it appears in the report.</summary>
+    /// <summary>The parts the "Stutter and lag" profile runs.</summary>
+    public static IReadOnlySet<string> StutterProfile { get; } = new HashSet<string> { "system", "performance", "storage", "graphics", "stutter", "devices" };
+
     public static IReadOnlyList<Collector> All { get; } =
     [
         new SystemCollector(),
         new ProcessorMemoryCollector(),
         new StorageCollector(),
         new GraphicsCollector(),
+        new StutterCollector(),
         new BatteryPowerCollector(),
         new DevicesCollector(),
         new StabilityCollector(),

@@ -24,7 +24,10 @@ internal static class Cli
           --technician <name>   Technician name
           --symptoms <text>     What the customer reported
           --sections <a,b,...>  Only these parts: system, performance, storage, graphics, power,
-                                devices, stability, events, network, security, software, health
+                                devices, stability, events, network, security, software, health,
+                                stutter
+          --profile stutter     Stutter and lag check: system, performance, storage, graphics,
+                                stutter and devices only (quick, no event log export)
           --no-evtx             Don't export .evtx logs
           --no-dumps            Don't copy crash minidumps
           --no-dxdiag           Skip dxdiag
@@ -135,6 +138,12 @@ internal static class Cli
                         throw new ArgumentException($"Unknown section(s): {string.Join(", ", unknown)}");
                     }
 
+                    break;
+                case "--profile":
+                    var profile = Next();
+                    sections = profile.Equals("stutter", StringComparison.OrdinalIgnoreCase)
+                        ? ReportRunner.StutterProfile.ToHashSet(StringComparer.OrdinalIgnoreCase)
+                        : throw new ArgumentException($"Unknown profile: {profile}. Known: stutter");
                     break;
                 case "--no-evtx":
                     evtx = false;

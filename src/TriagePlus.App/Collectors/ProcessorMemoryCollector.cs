@@ -175,9 +175,9 @@ internal sealed class ProcessorMemoryCollector : Collector
     private static object?[] Row(ProcessSample p) =>
         [p.Name, p.Instances, Format.Percent(p.Cpu), Format.Bytes(p.WorkingSet), Format.Bytes(p.Private)];
 
-    private sealed record ProcessSample(string Name, int Instances, double Cpu, long WorkingSet, long Private);
+    internal sealed record ProcessSample(string Name, int Instances, double Cpu, long WorkingSet, long Private);
 
-    private static async Task<List<ProcessSample>> SampleProcessesAsync(TimeSpan sample, CancellationToken ct)
+    internal static async Task<List<ProcessSample>> SampleProcessesAsync(TimeSpan sample, CancellationToken ct)
     {
         static TimeSpan? CpuTime(Process p)
         {

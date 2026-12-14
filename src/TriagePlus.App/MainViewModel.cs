@@ -142,6 +142,7 @@ internal sealed class MainViewModel : ObservableObject
         OpenFolderCommand = new RelayCommand(() => Open(Result!.Folder), () => Result is not null);
         SelectAllCommand = new RelayCommand(() => SetAll(true), () => !IsRunning);
         SelectNoneCommand = new RelayCommand(() => SetAll(false), () => !IsRunning);
+        StutterProfileCommand = new RelayCommand(SelectStutterProfile, () => !IsRunning);
     }
 
     public string ComputerName { get; } = Environment.MachineName;
@@ -173,6 +174,9 @@ internal sealed class MainViewModel : ObservableObject
     public ICommand SelectAllCommand { get; }
 
     public ICommand SelectNoneCommand { get; }
+
+    /// <summary>Selects only the parts that matter for stutter, micro-stutter and lag.</summary>
+    public ICommand StutterProfileCommand { get; }
 
     public string? Ticket { get => ticket; set => SetProperty(ref ticket, value); }
 
@@ -343,6 +347,21 @@ internal sealed class MainViewModel : ObservableObject
         if (dialog.ShowDialog() == true)
         {
             OutputFolder = dialog.FolderName;
+        }
+    }
+
+    private void SelectStutterProfile()
+    {
+        foreach (var s in Sections)
+        {
+            s.IsSelected = ReportRunner.StutterProfile.Contains(s.Collector.Id);
+        }
+
+        ExportEvtx = false;
+        Dxdiag = false;
+        if (string.IsNullOrWhiteSpace(Symptoms))
+        {
+            Symptoms = "Stutter / micro-stutter / lag";
         }
     }
 

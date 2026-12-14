@@ -32,17 +32,27 @@ internal sealed class GraphicsCollector : Collector
                 .ToDictionary(g => g.Key, g => g.First().Date("DriverDate")!.Value, StringComparer.OrdinalIgnoreCase);
             DateTime? DriverDate(System.Management.ManagementBaseObject g) =>
                 driverDates.TryGetValue(g.Str("Name") ?? "?", out var d) ? d : g.Date("DriverDate");
+            List<DisplayInfo>? displays = null;
+            try
+            {
+                displays = Displays.Read();
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            {
+            }
+
             var gpus = Wmi.Query("SELECT Name, AdapterCompatibility, DriverVersion, DriverDate, VideoProcessor, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate, Status, ConfigManagerErrorCode, AdapterRAM FROM Win32_VideoController");
             s.Heading("Graphics cards");
             s.Table(
-                ["Name", "Maker", "Driver version", "Driver date", "VRAM", "Current mode", "Status"],
+                ["Name", "Maker", "Driver version", "Driver date", "VRAM", "Displays driven", "Status"],
                 gpus.Select(g =>
                 {
                     var name = g.Str("Name") ?? "?";
                     var memory = vram.TryGetValue(name, out var bytes) ? bytes : g.Long("AdapterRAM") ?? 0;
-                    var mode = g.Int("CurrentHorizontalResolution") is > 0
-                        ? $"{g.Int("CurrentHorizontalResolution")}x{g.Int("CurrentVerticalResolution")} @ {g.Int("CurrentRefreshRate")} Hz"
-                        : null;
+                    // Win32_VideoController copies the main display's mode onto every adapter, so ask which displays each one drives.
+                    var mode = displays is null
+                        ? (g.Int("CurrentHorizontalResolution") is > 0 ? $"{g.Int("CurrentHorizontalResolution")}x{g.Int("CurrentVerticalResolution")} @ {g.Int("CurrentRefreshRate")} Hz" : null)
+                        : string.Join("; ", displays.Where(d => d.Adapter.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(d => $"{d.Width}x{d.Height} @ {d.Hz} Hz")) is { Length: > 0 } m ? m : "No display";
                     var code = g.Int("ConfigManagerErrorCode") ?? 0;
                     return new object?[]
                     {
