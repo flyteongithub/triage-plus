@@ -22,6 +22,9 @@ internal sealed class RunOptions
 
     public bool Msinfo { get; init; }
 
+    /// <summary>Length of the LatencyMon-style driver latency trace in the stutter checks; 0 skips it.</summary>
+    public int LatencySeconds { get; init; }
+
     public string? Ticket { get; init; }
 
     public string? Technician { get; init; }

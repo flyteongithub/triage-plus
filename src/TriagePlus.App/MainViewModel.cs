@@ -120,6 +120,7 @@ internal sealed class MainViewModel : ObservableObject
     private bool dxdiag = true;
     private bool sfc;
     private bool msinfo;
+    private bool latencyTest;
     private string outputFolder = DefaultOutputRoot();
     private bool isRunning;
     private string status = "Ready. Nothing on this PC is changed: Triage+ only reads.";
@@ -207,6 +208,8 @@ internal sealed class MainViewModel : ObservableObject
 
     public bool Msinfo { get => msinfo; set => SetProperty(ref msinfo, value); }
 
+    public bool LatencyTest { get => latencyTest; set => SetProperty(ref latencyTest, value); }
+
     public string OutputFolder { get => outputFolder; set => SetProperty(ref outputFolder, value); }
 
     public bool IsRunning
@@ -276,6 +279,7 @@ internal sealed class MainViewModel : ObservableObject
             Dxdiag = Dxdiag,
             Sfc = Sfc,
             Msinfo = Msinfo,
+            LatencySeconds = LatencyTest && selected.Any(c => c.Id == "stutter") ? 60 : 0,
             Ticket = Ticket,
             Technician = Technician,
             Symptoms = Symptoms,
@@ -371,6 +375,7 @@ internal sealed class MainViewModel : ObservableObject
         }
 
         Dxdiag = profile.Dxdiag;
+        LatencyTest = profile.LatencySeconds > 0;
     }
 
     private void SetAll(bool value)

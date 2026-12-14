@@ -29,6 +29,8 @@ internal static class Cli
           --profile <name>      general  General PC check (default): everything except stutter checks
                                 gaming   General check plus the stutter and lag checks
                                 stutter  Stutter check only: system, graphics and stutter checks
+          --latency <seconds>   Driver latency trace length (LatencyMon-style; default 60 for
+                                gaming and stutter, 0 to skip)
           --no-evtx             Don't export .evtx logs
           --no-dumps            Don't copy crash minidumps
           --no-dxdiag           Skip dxdiag
@@ -107,6 +109,7 @@ internal static class Cli
         string? ticket = null, technician = null, symptoms = null;
         HashSet<string>? sections = null;
         var profile = Profiles.General;
+        int? latency = null;
         bool evtx = true, dumps = true, dxdiag = true, sfc = false, msinfo = false;
 
         for (var i = 0; i < args.Length; i++)
@@ -145,6 +148,9 @@ internal static class Cli
                     var name = Next();
                     profile = Profiles.Find(name) ?? throw new ArgumentException($"Unknown profile: {name}. Use general, gaming or stutter.");
                     break;
+                case "--latency":
+                    latency = int.TryParse(Next(), out var l) && l is >= 0 and <= 600 ? l : throw new ArgumentException("--latency must be 0 to 600 seconds.");
+                    break;
                 case "--no-evtx":
                     evtx = false;
                     break;
@@ -179,6 +185,7 @@ internal static class Cli
             Dxdiag = dxdiag && profile.Dxdiag,
             Sfc = sfc,
             Msinfo = msinfo,
+            LatencySeconds = latency ?? profile.LatencySeconds,
         };
     }
 

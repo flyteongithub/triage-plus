@@ -1,7 +1,7 @@
 namespace TriagePlus.App.Collection;
 
 /// <summary>A preset of what to collect, picked from the "Check type" list or with --profile.</summary>
-internal sealed record Profile(string Id, string Name, string Description, IReadOnlySet<string> Sections, bool Dxdiag, string Prompt)
+internal sealed record Profile(string Id, string Name, string Description, IReadOnlySet<string> Sections, bool Dxdiag, string Prompt, int LatencySeconds = 0)
 {
     public override string ToString() => Name;
 }
@@ -35,7 +35,8 @@ internal static class Profiles
         "The full general check plus the stutter and lag checks.",
         Collectors().ToHashSet(),
         Dxdiag: true,
-        GeneralPrompt.TrimEnd() + " This is a gaming PC: also go through the \"Stutter and lag checks\" section and tie any performance or stutter complaint to specific settings or hardware states.\n\n");
+        GeneralPrompt.TrimEnd() + " This is a gaming PC: also go through the \"Stutter and lag checks\" section, including the driver latency trace, and tie any performance or stutter complaint to specific settings, drivers or hardware states.\n\n",
+        LatencySeconds: 60);
 
     public static Profile Stutter { get; } = new(
         "stutter",
@@ -43,7 +44,8 @@ internal static class Profiles
         "Quick: just the stutter and lag checks, with the system and graphics basics.",
         new HashSet<string> { "system", "graphics", "stutter" },
         Dxdiag: false,
-        StutterPrompt);
+        StutterPrompt,
+        LatencySeconds: 60);
 
     public static IReadOnlyList<Profile> All { get; } = [General, Gaming, Stutter];
 

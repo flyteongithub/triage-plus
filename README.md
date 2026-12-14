@@ -36,7 +36,7 @@ Pick a **Check type** first:
 
 From the command line: `TriagePlus.exe --cli --profile general|gaming|stutter`. "Copy for Claude" uses a prompt that fits the check type.
 
-The stutter and lag checks cover about 40 things: power plan and power mode, CPU caps and core parking, HPET and timer tweaks, Memory Integrity, single-channel RAM and XMP/EXPO, refresh rate per monitor, monitor on the motherboard instead of the GPU, GPU temperature, PCIe lanes and clock limits (NVIDIA), Game Mode and background recording, game libraries on hard drives, TRIM, GPU and storage resets, DPC/interrupt load, RGB software, overlays, third-party antivirus, Wi-Fi signal and band, adapter power saving and a router/internet ping and jitter test.
+The stutter and lag checks cover about 40 things: power plan and power mode, CPU caps and core parking, HPET and timer tweaks, Memory Integrity, single-channel RAM and XMP/EXPO, refresh rate per monitor, monitor on the motherboard instead of the GPU, GPU temperature, PCIe lanes and clock limits (NVIDIA), Game Mode and background recording, game libraries on hard drives, TRIM, GPU and storage resets, DPC/interrupt load, RGB software, overlays, third-party antivirus, Wi-Fi signal and band, adapter power saving and a router/internet ping and jitter test. Gaming and stutter checks also run a 60-second driver latency trace like LatencyMon: the longest DPC and interrupt per driver, and hard page faults per program (`--latency <seconds>`, 0 to skip).
 
 Nothing on the PC is changed.
 

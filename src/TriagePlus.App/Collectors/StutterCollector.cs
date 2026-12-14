@@ -78,7 +78,7 @@ internal sealed partial class StutterCollector : Collector
 
     public override string Summary => "Power, timers, display refresh, RAM channels, background apps, DPC load, drives and ping: things that cause stutter";
 
-    public override TimeSpan Timeout(RunOptions options) => TimeSpan.FromMinutes(2);
+    public override TimeSpan Timeout(RunOptions options) => TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(options.LatencySeconds);
 
     private enum Verdict
     {
@@ -100,7 +100,8 @@ internal sealed partial class StutterCollector : Collector
         var laptop = Wmi.TryQuery("SELECT BatteryStatus FROM Win32_Battery", Wmi.Cimv2, out _);
         var isLaptop = laptop.Count > 0;
 
-        // Slow measurements first, in parallel with everything else.
+        // Slow measurements first, in parallel with everything else. The latency trace runs longest, so it starts first.
+        var latencyTask = ctx.Options.LatencySeconds > 0 ? LatencyAsync(ctx, Add, ctx.Options.LatencySeconds) : Task.FromResult<LatencyResult?>(null);
         var dpcTask = SampleDpcAsync(ctx.Token);
         var pingTask = PingTestAsync(ctx.Token);
         var processTask = ProcessorMemoryCollector.SampleProcessesAsync(TimeSpan.FromSeconds(3), ctx.Token);
@@ -185,6 +186,9 @@ internal sealed partial class StutterCollector : Collector
             }
         });
 
+        LatencyResult? latency = null;
+        await ctx.TryAsync("Driver latency trace", async () => latency = await latencyTask);
+
         PingResult[] pings = [];
         await ctx.TryAsync("Ping test", async () =>
         {
@@ -236,6 +240,11 @@ internal sealed partial class StutterCollector : Collector
                     d.Device + (d.Primary ? " (main)" : string.Empty), d.Monitor, d.Adapter, $"{d.Width}x{d.Height} @ {d.Hz} Hz",
                     $"{d.MaxHzAtThisResolution} Hz", $"{d.MaxWidth}x{d.MaxHeight}, up to {d.MaxHz} Hz",
                 }));
+        }
+
+        if (latency is not null)
+        {
+            RenderLatency(ctx, latency);
         }
 
         if (smi.Length > 0)
@@ -1147,6 +1156,68 @@ internal sealed partial class StutterCollector : Collector
 
         var worst = perCore.Select(p => (Name: p.Key, Avg: p.Value.Average())).OrderByDescending(p => p.Avg).FirstOrDefault();
         return (totalDpc.Average(), totalIsr.Average(), worst.Avg, $"CPU {worst.Name}");
+    }
+
+    // ---------------------------------------------------------------- Driver latency (LatencyMon-style)
+
+    private static async Task<LatencyResult?> LatencyAsync(CollectorContext ctx, AddRow add, int seconds)
+    {
+        if (!ctx.IsAdmin)
+        {
+            add("CPU", "Driver latency trace", "Needs administrator", Verdict.Info);
+            return null;
+        }
+
+        var r = await LatencyTrace.RunAsync(TimeSpan.FromSeconds(seconds), ctx.Token);
+        var worstDpc = r.Drivers.OrderByDescending(d => d.DpcMaxUs).FirstOrDefault();
+        var worstIsr = r.Drivers.OrderByDescending(d => d.IsrMaxUs).FirstOrDefault();
+
+        Verdict Judge(double us) => us >= 2000 ? Verdict.Problem : us >= 1000 ? Verdict.Check : Verdict.Ok;
+        if (worstDpc is not null)
+        {
+            add("CPU", $"Longest DPC ({seconds} s trace)", $"{worstDpc.DpcMaxUs:0} µs in {worstDpc.Driver}", Judge(worstDpc.DpcMaxUs),
+                Judge(worstDpc.DpcMaxUs) == Verdict.Ok ? null : $"{worstDpc.Driver} held a CPU core for {worstDpc.DpcMaxUs / 1000:0.0} ms. Over 1 ms can cause audio crackle and frame hitches. Update or reinstall that driver, or disable the device to test.");
+        }
+
+        if (worstIsr is not null && worstIsr.IsrCount > 0)
+        {
+            add("CPU", $"Longest interrupt (ISR, {seconds} s trace)", $"{worstIsr.IsrMaxUs:0} µs in {worstIsr.Driver}", Judge(worstIsr.IsrMaxUs),
+                Judge(worstIsr.IsrMaxUs) == Verdict.Ok ? null : $"{worstIsr.Driver} spent too long in its interrupt handler. Update or reinstall that driver, or disable the device to test.");
+        }
+
+        var faults = r.Faults.Sum(f => f.Count);
+        add("Memory", $"Hard page faults ({seconds} s trace)", faults == 0 ? "None" : $"{faults} ({string.Join(", ", r.Faults.Take(3).Select(f => $"{f.Process} {f.Count}"))})",
+            faults >= 5000 ? Verdict.Check : Verdict.Ok,
+            faults >= 5000 ? "Programs had to wait for the disk to page memory back in. Normal when programs start; during a game it means RAM is short or something is paging." : null);
+
+        return r;
+    }
+
+    private static void RenderLatency(CollectorContext ctx, LatencyResult r)
+    {
+        var s = ctx.Section;
+        var worst = r.Drivers.FirstOrDefault();
+        s.Heading($"Driver latency ({r.Duration.TotalSeconds:0} s kernel trace, like LatencyMon)");
+        s.Text((worst is null ? "No DPC or interrupt activity was recorded. " : $"Worst single execution: {worst.WorstUs:0} µs ({worst.Driver}). ")
+            + "Under 500 µs is good, 1000 µs (1 ms) or more can cause audio crackle and frame hitches, 2000 µs or more is a problem. "
+            + "Run this while the game is open and stuttering for the most useful numbers."
+            + (r.LostEvents > 0 ? $" {r.LostEvents} events were lost, so counts are slightly low." : string.Empty));
+        s.Table(
+            ["Driver", "DPCs", "Longest DPC", "DPC total", "Interrupts", "Longest interrupt", "Interrupt total"],
+            r.Drivers.Take(15).Select(d => new object?[]
+            {
+                d.Driver, d.DpcCount, d.DpcCount > 0 ? $"{d.DpcMaxUs:0} µs" : null, d.DpcCount > 0 ? $"{d.DpcTotalMs:0.0} ms" : null,
+                d.IsrCount, d.IsrCount > 0 ? $"{d.IsrMaxUs:0} µs" : null, d.IsrCount > 0 ? $"{d.IsrTotalMs:0.0} ms" : null,
+            }));
+
+        if (r.Faults.Count > 0)
+        {
+            s.Text("Hard page faults by program (waits on the disk to page memory in):");
+            s.Table(["Program", "Hard faults", "Time waiting"], r.Faults.Take(8).Select(f => new object?[] { f.Process, f.Count, $"{f.TotalMs:0} ms" }));
+        }
+
+        ctx.WriteCsv("latency-drivers.csv", ["Driver", "DPCs", "Longest DPC (us)", "DPC total (ms)", "Interrupts", "Longest ISR (us)", "ISR total (ms)"],
+            r.Drivers.Select(d => new object?[] { d.Driver, d.DpcCount, Math.Round(d.DpcMaxUs), Math.Round(d.DpcTotalMs, 2), d.IsrCount, Math.Round(d.IsrMaxUs), Math.Round(d.IsrTotalMs, 2) }));
     }
 
     // ---------------------------------------------------------------- USB
