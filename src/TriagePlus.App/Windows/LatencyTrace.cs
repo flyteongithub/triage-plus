@@ -56,13 +56,23 @@ internal static partial class LatencyTrace
 
         var started = DateTime.UtcNow;
         var processing = Task.Run(() => session.Source.Process());
+        var lost = 0;
         try
         {
             await Task.Delay(duration, ct);
         }
         finally
         {
-            session.Stop();
+            // Ask for the loss count while the session still exists; querying a stopped session fails.
+            try
+            {
+                lost = session.EventsLost;
+            }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException)
+            {
+            }
+
+            session.Stop(noThrow: true);
             await processing;
         }
 
@@ -77,7 +87,7 @@ internal static partial class LatencyTrace
             .ToList();
 
         var hard = faults.Select(f => new HardFaults(f.Key, f.Value.Count, f.Value.Total)).OrderByDescending(f => f.Count).ToList();
-        return new LatencyResult(DateTime.UtcNow - started, drivers, hard, session.EventsLost);
+        return new LatencyResult(DateTime.UtcNow - started, drivers, hard, lost);
     }
 
     /// <summary>Kernel module base addresses → names, so a DPC or ISR routine address can be pinned on a driver.</summary>
