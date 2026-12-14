@@ -45,6 +45,36 @@ internal sealed class DevicesCollector : Collector
             }
         });
 
+        ctx.Try("USB devices", () =>
+        {
+            var controllers = UsbTree.Read();
+            if (controllers.Count == 0)
+            {
+                return;
+            }
+
+            s.Heading("USB devices by controller");
+            s.Text("Which controller each plugged-in device hangs off. If one controller keeps failing, only the devices listed under it are affected.");
+            s.Table(
+                ["Controller", "PCI ID", "Root hub", "Device", "VID:PID", "Status"],
+                controllers.SelectMany((c, i) =>
+                {
+                    var label = $"{i + 1}. {c.Name}";
+                    var hub = c.RootHubError == 0 ? "OK" : DeviceErrors.Describe(c.RootHubError);
+                    return c.Devices.Count == 0
+                        ? new[] { new object?[] { label, c.Where, hub, "(nothing plugged in)", null, null } }
+                        : c.Devices.Select(d => new object?[] { label, c.Where, hub, d.Name, d.VidPid, d.ErrorCode == 0 ? "OK" : DeviceErrors.Describe(d.ErrorCode) }).ToArray();
+                }));
+
+            foreach (var c in controllers.Where(c => c.RootHubError is not 0 and not 22))
+            {
+                ctx.Finding(Severity.Warning, "USB", $"USB controller {controllers.IndexOf(c) + 1} has stopped ({DeviceErrors.Describe(c.RootHubError)})",
+                    c.Devices.Count == 0
+                        ? $"{c.Name} ({c.Where}). Nothing is plugged into it, so nothing you use is affected right now."
+                        : $"{c.Name} ({c.Where}). Affected: {string.Join(", ", c.Devices.Select(d => d.Name))}.");
+            }
+        });
+
         ctx.Try("Drivers", () =>
         {
             var drivers = Wmi.Query("SELECT DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, IsSigned, InfName FROM Win32_PnPSignedDriver", timeoutSeconds: 120)

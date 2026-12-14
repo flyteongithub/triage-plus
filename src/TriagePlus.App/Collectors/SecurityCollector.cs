@@ -195,6 +195,14 @@ internal sealed class SecurityCollector : Collector
                 ["Drive", "BitLocker protection", "Encryption"],
                 lettered.Select(v => new object?[] { v.Str("DriveLetter"), WindowsNames.BitLockerProtection(v.Int("ProtectionStatus") ?? 2), WindowsNames.BitLockerConversion(v.Int("ConversionStatus") ?? -1) }));
 
+            // Encrypted but protection off = suspended or a clear key: anyone who takes the drive can read it.
+            var clearKey = lettered.Where(v => v.Int("ProtectionStatus") == 0 && v.Int("ConversionStatus") is 1 or 2 or 3).Select(v => v.Str("DriveLetter")).ToList();
+            if (clearKey.Count > 0)
+            {
+                ctx.Finding(Severity.Warning, "Security", $"Drive encrypted but BitLocker protection is off ({string.Join(", ", clearKey)})",
+                    "The key is stored unprotected on the drive, so the encryption protects nothing and Windows may log BitLocker errors at boot. Either turn protection back on (manage-bde -protectors -enable C:) or decrypt (manage-bde -off C:).");
+            }
+
             var protectedDrives = lettered.Where(v => v.Int("ProtectionStatus") == 1).Select(v => v.Str("DriveLetter")).ToList();
             if (protectedDrives.Count > 0)
             {

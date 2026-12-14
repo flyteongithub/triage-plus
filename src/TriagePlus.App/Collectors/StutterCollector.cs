@@ -120,6 +120,23 @@ internal sealed partial class StutterCollector : Collector
         ctx.Try("Network adapter", () => NetworkAdapters(Add));
         await ctx.TryAsync("Wi-Fi", () => WifiAsync(ctx, Add));
         ctx.Try("Other settings", () => Other(Add));
+        ctx.Try("USB", () => Usb(Add));
+        ctx.Try("Modified Windows", () => Tweaks(Add));
+        ctx.Try("GPU sensors", () =>
+        {
+            if (smi.Length > 0)
+            {
+                return;
+            }
+
+            foreach (var g in GpuSensors.Read().Where(g => g.TemperatureC is not null))
+            {
+                var t = g.TemperatureC!.Value;
+                Add("Graphics", $"GPU temperature now ({g.Name})", $"{t:0} °C{(g.FanRpm > 0 ? $", fan {g.FanRpm} RPM" : string.Empty)}",
+                    t >= 85 ? Verdict.Problem : t >= 78 ? Verdict.Check : Verdict.Ok,
+                    t >= 78 ? "Hot for an idle or light-load reading. Check the fans, case airflow and dust; a hot GPU drops clocks and stutters." : null);
+            }
+        });
 
         List<(string Name, string Kind, string Note, int Count)> software = [];
         List<ProcessorMemoryCollector.ProcessSample> busy = [];
@@ -148,8 +165,8 @@ internal sealed partial class StutterCollector : Collector
                 .ToList();
             var total = busy.Sum(p => p.Cpu);
             Add("Background", "Programs using CPU in the background", busy.Count == 0 ? "Nothing above 3%" : string.Join(", ", busy.Take(4).Select(p => $"{p.Name} {Format.Percent(p.Cpu)}")),
-                total >= 0.25 ? Verdict.Problem : total >= 0.10 ? Verdict.Check : Verdict.Ok,
-                total >= 0.10 ? "Something is busy while the PC should be idle. Find out what it is before gaming." : null);
+                total >= 0.40 || busy.Any(p => p.Cpu >= 0.25) ? Verdict.Problem : total >= 0.20 || busy.Any(p => p.Cpu >= 0.12) ? Verdict.Check : Verdict.Ok,
+                total >= 0.20 || busy.Any(p => p.Cpu >= 0.12) ? "Something is busy while the PC should be idle. Find out what it is before gaming." : null);
         });
 
         (double TotalDpc, double TotalIsr, double WorstCore, string WorstName)? dpc = null;
@@ -202,7 +219,7 @@ internal sealed partial class StutterCollector : Collector
         s.Text($"{problems} problem(s) and {checks} thing(s) to check, out of {all.Count} checks. Measured with whatever was running at the time: "
             + "for the most telling DPC, CPU and ping numbers, run this while the stutter is happening (game open in the background).");
 
-        string[] order = ["Power", "CPU", "Memory", "Graphics", "Display", "Games", "Storage", "Hardware events", "Network", "Background", "Windows"];
+        string[] order = ["Power", "CPU", "Memory", "Graphics", "Display", "Games", "USB", "Storage", "Hardware events", "Network", "Background", "Windows"];
         s.Table(
             ["Area", "Check", "Found", "Result", "What to do"],
             all.OrderBy(r => Array.IndexOf(order, r.Area) is var i && i < 0 ? 99 : i)
@@ -1130,6 +1147,102 @@ internal sealed partial class StutterCollector : Collector
 
         var worst = perCore.Select(p => (Name: p.Key, Avg: p.Value.Average())).OrderByDescending(p => p.Avg).FirstOrDefault();
         return (totalDpc.Average(), totalIsr.Average(), worst.Avg, $"CPU {worst.Name}");
+    }
+
+    // ---------------------------------------------------------------- USB
+
+    private static void Usb(AddRow add)
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "LiveKernelReports", "USBXHCI");
+        var recent = Directory.Exists(folder)
+            ? Directory.EnumerateFiles(folder, "*.dmp").Select(File.GetLastWriteTime).Where(t => t > DateTime.Now.AddDays(-30)).OrderByDescending(t => t).ToList()
+            : [];
+        add("USB", "USB controller resets (USBXHCI reports, 30 days)",
+            recent.Count == 0 ? "None" : $"{recent.Count}, last {Format.Date(recent[0])}",
+            recent.Count >= 3 ? Verdict.Check : recent.Count > 0 ? Verdict.Info : Verdict.Ok,
+            recent.Count > 0 ? "A USB controller hung and Windows reset it, pausing every device on it for a moment. A few a month means occasional dropouts, not constant stutter. See 'USB devices by controller' for what is on each one." : null);
+
+        var controllers = UsbTree.Read();
+        foreach (var c in controllers.Where(c => c.RootHubError is not 0 and not 22))
+        {
+            var used = c.Devices.Count > 0;
+            add("USB", $"USB controller stopped ({c.Where})", used ? $"Code {c.RootHubError}; affects {string.Join(", ", c.Devices.Select(d => d.Name))}" : $"Code {c.RootHubError}; nothing plugged into it",
+                used ? Verdict.Problem : Verdict.Info,
+                used
+                    ? "Devices on this controller drop out. Restart, then move them to ports on another controller."
+                    : "Nothing you use is on it, so it can't cause stutter right now. It usually clears on a restart; a BIOS update is the long-term fix if it keeps coming back.");
+        }
+
+        var problems = controllers.SelectMany(c => c.Devices).Where(d => d.ErrorCode is not 0 and not 22).ToList();
+        if (problems.Count > 0)
+        {
+            add("USB", "USB devices with problems", string.Join(", ", problems.Select(d => $"{d.Name} (code {d.ErrorCode})")), Verdict.Check,
+                "Try another port and cable; a device that keeps failing can reset its whole controller.");
+        }
+    }
+
+    // ---------------------------------------------------------------- Tweaks
+
+    private static readonly (string Prefix, string Name, bool Timer)[] CoreDevices =
+    [
+        (@"ACPI\PNP0103", "High precision event timer (HPET)", true),
+        (@"ACPI\PNP0100", "System timer", true),
+        (@"ACPI\PNP0B00", "System CMOS / real time clock", true),
+        (@"ACPI\PNP0200", "Direct memory access controller", false),
+        (@"ACPI\PNP0800", "System speaker", false),
+        (@"ROOT\COMPOSITEBUS", "Composite Bus Enumerator", false),
+        (@"ROOT\KDNIC", "Kernel Debug Network Adapter", false),
+        (@"ROOT\NDISVIRTUALBUS", "NDIS Virtual Network Adapter Enumerator", false),
+        (@"ROOT\UMBUS", "UMBus Root Bus Enumerator", false),
+        (@"ROOT\VDRVROOT", "Microsoft Virtual Drive Enumerator", false),
+    ];
+
+    private static void Tweaks(AddRow add)
+    {
+        var disabled = Wmi.Query("SELECT PNPDeviceID FROM Win32_PnPEntity WHERE ConfigManagerErrorCode = 22")
+            .Select(d => d.Str("PNPDeviceID") ?? string.Empty)
+            .SelectMany(id => CoreDevices.Where(c => id.StartsWith(c.Prefix, StringComparison.OrdinalIgnoreCase)))
+            .Distinct()
+            .ToList();
+        add("Windows", "System devices disabled by a tweak", disabled.Count == 0 ? "None" : string.Join(", ", disabled.Select(d => d.Name)),
+            disabled.Any(d => d.Timer) ? Verdict.Check : disabled.Count > 0 ? Verdict.Info : Verdict.Ok,
+            disabled.Count == 0 ? null : "Disabled by a 'debloat' or latency tweak. Claimed gains are rarely measurable, and disabling the timers or the clock can cause timing problems. Re-enable them in Device Manager (View > Show hidden devices) to rule them out.");
+
+        var markers = new List<string>();
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        if (Directory.Exists(Path.Combine(windows, "AtlasModules")) || Directory.Exists(Path.Combine(windows, "AtlasDesktop")))
+        {
+            markers.Add("AtlasOS");
+        }
+
+        foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+        {
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
+                {
+                    using var root = RegistryKey.OpenBaseKey(hive, view);
+                    using var uninstall = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+                    foreach (var name in uninstall?.GetSubKeyNames() ?? [])
+                    {
+                        using var key = uninstall!.OpenSubKey(name);
+                        var display = key?.GetValue("DisplayName") as string ?? string.Empty;
+                        if (Regex.IsMatch(display, @"Atlas Toolbox|ReviOS|Revision Tool|Ghost ?Spectre|Tiny11|WinUtil|Process Lasso|Intelligent standby list cleaner|ISLC|Timer ?Resolution", RegexOptions.IgnoreCase))
+                        {
+                            markers.Add(display);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+                {
+                }
+            }
+        }
+
+        var distinct = markers.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        add("Windows", "Modified Windows or tweak tools", distinct.Count == 0 ? "None found" : string.Join(", ", distinct),
+            distinct.Count > 0 ? Verdict.Check : Verdict.Ok,
+            distinct.Count > 0 ? "This isn't stock Windows, so any setting could have been changed. If nothing else here explains the stutter, compare against a clean Windows install on a spare drive." : null);
     }
 
     // ---------------------------------------------------------------- Windows

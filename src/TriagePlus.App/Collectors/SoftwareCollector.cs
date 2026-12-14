@@ -106,7 +106,14 @@ internal sealed class SoftwareCollector : Collector
             s.Text($"Plus {definitions} Defender definition updates (last successful {Format.Date(lastDefinition)}). Full list in raw/windows-update-history.csv.");
         }
 
-        var failed = shown.Where(h => h.Result == 4 && h.Date > DateTime.Now.AddDays(-30)).Select(h => h.Title).Distinct().ToList();
+        // Windows Update retries failed installs; only count ones that never went in (or definitions with no newer success).
+        var succeeded = shown.Where(h => h.Result is 2 or 3).Select(h => h.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var lastDefinitionOk = shown.Where(h => h.Result is 2 or 3 && IsDefinitionUpdate(h.Title)).Select(h => h.Date).DefaultIfEmpty().Max();
+        var failed = shown
+            .Where(h => h.Result == 4 && h.Date > DateTime.Now.AddDays(-30) && !succeeded.Contains(h.Title) && !(IsDefinitionUpdate(h.Title) && lastDefinitionOk > h.Date))
+            .Select(h => h.Title)
+            .Distinct()
+            .ToList();
         if (failed.Count > 0)
         {
             ctx.Finding(Severity.Warning, "Updates", $"{failed.Count} update(s) failed in the last 30 days", string.Join("; ", failed.Take(4)));
