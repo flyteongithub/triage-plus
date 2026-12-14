@@ -9,7 +9,7 @@ namespace TriagePlus.App.Collectors;
 
 /// <summary>
 /// Temperatures, fans and power for every component LibreHardwareMonitor can see, sampled over time.
-/// CPU and motherboard sensors need the signed PawnIO driver; Triage+ uses it if it's installed but never installs it.
+/// CPU and motherboard sensors need the signed PawnIO driver; this section only reads it, the window offers to install it.
 /// </summary>
 internal sealed class ThermalsCollector : Collector
 {
@@ -66,7 +66,7 @@ internal sealed class ThermalsCollector : Collector
     {
         var s = ctx.Section;
         var seconds = Math.Max(5, ctx.Options.ThermalSeconds);
-        var pawnIo = Native.Registry(@"SYSTEM\CurrentControlSet\Services\PawnIO", "ImagePath") is not null;
+        var pawnIo = PawnIo.IsInstalled();
 
         var tracks = new Dictionary<string, Track>();
         var log = new List<(DateTime Time, Dictionary<string, float> Values)>();
@@ -145,7 +145,7 @@ internal sealed class ThermalsCollector : Collector
         {
             s.Text(pawnIo
                 ? "PawnIO is installed but no CPU temperature was readable; this CPU may not be supported."
-                : "No CPU temperature: CPU, motherboard and RAM temperatures need the PawnIO driver, which Triage+ doesn't install. Install it with: winget install namazso.PawnIO (signed; also used by LibreHardwareMonitor and Fan Control), then run Triage+ again.");
+                : "No CPU temperature: CPU, motherboard and RAM temperatures need the PawnIO driver, which isn't installed. Install it from the Triage+ window (\"Install PawnIO\") or with: winget install namazso.PawnIO, then run Triage+ again.");
         }
 
         var temps = tracks.Values.Where(t => t.Type == SensorType.Temperature).OrderBy(t => Order(t.Kind)).ThenBy(t => t.Component).ThenByDescending(t => t.High).ToList();

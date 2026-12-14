@@ -2,9 +2,68 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Triage+"
-        Width="1180" Height="800" MinWidth="940" MinHeight="600"
+        Width="1180" Height="800" MinWidth="980" MinHeight="620"
         WindowStartupLocation="CenterScreen"
         Icon="/Assets/TriagePlus.ico">
+
+    <Window.Resources>
+        <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+        <Style x:Key="Chip" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="11" />
+            <Setter Property="Padding" Value="9,2" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+        </Style>
+
+        <Style x:Key="StepNumber" TargetType="Border">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="CornerRadius" Value="11" />
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+
+        <Style x:Key="TileNumber" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="GroupLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Opacity" Value="0.6" />
+            <Setter Property="Margin" Value="0,12,0,4" />
+        </Style>
+
+        <DataTemplate x:Key="ProgressTemplate">
+            <DockPanel Margin="0,3,16,3" ToolTip="{Binding Detail}">
+                <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{Binding StateBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Elapsed}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding StateText}" Foreground="{Binding StateBrush}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </DockPanel>
+        </DataTemplate>
+
+        <ItemsPanelTemplate x:Key="TwoColumns">
+            <UniformGrid Columns="2" />
+        </ItemsPanelTemplate>
+
+        <ItemsPanelTemplate x:Key="Wrap">
+            <WrapPanel />
+        </ItemsPanelTemplate>
+    </Window.Resources>
 
     <Grid Margin="20,12,20,14">
         <Grid.RowDefinitions>
@@ -22,10 +81,18 @@
                         <TextBlock Text="Triage+" Style="{StaticResource AppTitleText}" />
                         <TextBlock Text="{Binding VersionText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="10,4,0,0" />
                     </StackPanel>
-                    <TextBlock Text="Collects logs and system information into one report for diagnosis. Read-only." Style="{StaticResource CaptionText}" />
+                    <TextBlock Text="Windows diagnostics for repair jobs. Read-only: nothing on the PC is changed." Style="{StaticResource CaptionText}" />
                 </StackPanel>
             </StackPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Command="{Binding UpdateCommand}" Margin="0,0,14,0" Padding="10,3" Style="{DynamicResource AccentButtonStyle}"
+                        Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBlock Text="{Binding UpdateText}" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="&#xE7F8;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,6,0" Opacity="0.7" />
                 <TextBlock Text="{Binding ComputerName}" FontWeight="SemiBold" VerticalAlignment="Center" />
                 <Border Margin="10,0,0,0" Padding="8,2" CornerRadius="10" Background="{StaticResource GoodBrush}" VerticalAlignment="Center">
                     <Border.Style>
@@ -59,17 +126,81 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="430" />
+                <ColumnDefinition Width="420" />
                 <ColumnDefinition Width="16" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- Settings -->
+            <!-- Setup -->
             <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" IsEnabled="{Binding IsIdle}">
                 <StackPanel Margin="0,0,6,0">
-                    <Border Style="{StaticResource Card}">
+
+                    <!-- 1. Check type -->
+                    <Border Style="{StaticResource Card}" Padding="16,14,16,8">
                         <StackPanel>
-                            <TextBlock Text="Job" Style="{StaticResource SectionText}" Margin="0,0,0,10" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Border Style="{StaticResource StepNumber}">
+                                    <TextBlock Text="1" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Choose a check" Style="{StaticResource SectionText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding ProfileChoices}" SelectedItem="{Binding SelectedProfile}"
+                                     BorderThickness="0" Background="Transparent" Padding="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Cursor" Value="Hand" />
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Bd" CornerRadius="8" BorderThickness="2" Margin="0,0,0,8" Padding="12,10"
+                                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                                            Background="{DynamicResource SubtleFillColorTransparentBrush}">
+                                                        <ContentPresenter />
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="24"
+                                                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Top" Margin="0,2,12,0" />
+                                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource CaptionText}" VerticalAlignment="Top" Margin="8,2,0,0">
+                                                <Run Text="~" /><Run Text="{Binding Minutes, Mode=OneWay}" /><Run Text=" min" />
+                                            </TextBlock>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding BestFor}" Style="{StaticResource CaptionText}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2. Job -->
+                    <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Border Style="{StaticResource StepNumber}">
+                                    <TextBlock Text="2" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Describe the job" Style="{StaticResource SectionText}" VerticalAlignment="Center" />
+                                <TextBlock Text="  optional" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                            </StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -85,112 +216,235 @@
                                     <TextBox Text="{Binding Technician, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Text="Reported symptoms (what the customer says is wrong, when it started)" Style="{StaticResource CaptionText}" Margin="0,10,0,4" />
+                            <TextBlock Text="Symptoms: what's wrong, when it started, what's been tried. Leave empty for a health check." Style="{StaticResource CaptionText}" Margin="0,10,0,4" />
                             <TextBox Text="{Binding Symptoms, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
-                                     Height="96" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" />
+                                     Height="80" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" />
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock Text="What to collect" Style="{StaticResource SectionText}" VerticalAlignment="Center" />
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Button Content="All" Command="{Binding SelectAllCommand}" Padding="10,2" Margin="0,0,6,0" />
-                                    <Button Content="None" Command="{Binding SelectNoneCommand}" Padding="10,2" />
+                    <!-- 3. Fine-tune -->
+                    <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="8">
+                        <Expander>
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Style="{StaticResource StepNumber}">
+                                        <TextBlock Text="3" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Parts and options" Style="{StaticResource SectionText}" />
+                                        <TextBlock Text="{Binding SelectionText}" Style="{StaticResource CaptionText}" />
+                                    </StackPanel>
                                 </StackPanel>
-                            </DockPanel>
-                            <TextBlock Text="Check type" Style="{StaticResource CaptionText}" Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding ProfileChoices}" SelectedItem="{Binding SelectedProfile}" DisplayMemberPath="Name"
-                                      IsEnabled="{Binding IsIdle}" HorizontalAlignment="Stretch" />
-                            <TextBlock Text="{Binding ProfileDescription}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,4,0,10" />
-                            <ItemsControl ItemsSource="{Binding Sections}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsSelected}" Margin="0,3" VerticalContentAlignment="Top">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Title}" />
-                                                <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" />
-                                            </StackPanel>
-                                        </CheckBox>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
+                            </Expander.Header>
+                            <StackPanel Margin="4,4,4,4">
+                                <TextBlock Text="EXTRA TESTS" Style="{StaticResource GroupLabel}" Margin="0,4,0,4" />
+                                <CheckBox IsChecked="{Binding LongThermal}" Margin="0,3">
+                                    <StackPanel>
+                                        <TextBlock Text="Record temperatures for 10 minutes" />
+                                        <TextBlock Text="Start a game or stress test after pressing Start, for load temperatures" Style="{StaticResource CaptionText}" />
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox IsChecked="{Binding LatencyTest}" Margin="0,3">
+                                    <StackPanel>
+                                        <TextBlock Text="Driver latency test (60 s)" />
+                                        <TextBlock Text="Like LatencyMon. Part of the stutter checks" Style="{StaticResource CaptionText}" />
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox IsChecked="{Binding Dxdiag}" Content="DirectX diagnostics (dxdiag, ~20 s)" Margin="0,3" />
+                                <CheckBox IsChecked="{Binding Sfc}" Content="System file check (sfc /verifyonly, 5-15 min)" Margin="0,3" />
+                                <CheckBox IsChecked="{Binding Msinfo}" Content="Full msinfo32 report (1-3 min)" Margin="0,3" />
 
-                    <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-                        <StackPanel>
-                            <TextBlock Text="Options" Style="{StaticResource SectionText}" Margin="0,0,0,8" />
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="Event log window (days)" VerticalAlignment="Center" />
-                                <ComboBox DockPanel.Dock="Right" HorizontalAlignment="Right" MinWidth="90"
-                                          ItemsSource="{Binding DayChoices}" SelectedItem="{Binding EventDays}" />
-                            </DockPanel>
-                            <CheckBox IsChecked="{Binding ExportEvtx}" Content="Export full .evtx logs for Event Viewer" Margin="0,3" />
-                            <CheckBox IsChecked="{Binding CopyDumps}" Content="Copy the newest crash minidumps" Margin="0,3" />
-                            <CheckBox IsChecked="{Binding Dxdiag}" Content="Run DirectX diagnostics (dxdiag, ~20 s)" Margin="0,3" />
-                            <CheckBox IsChecked="{Binding Sfc}" Margin="0,3">
-                                <TextBlock Text="Verify system files with sfc /verifyonly (slow: 5-15 min)" TextWrapping="Wrap" />
-                            </CheckBox>
-                            <CheckBox IsChecked="{Binding Msinfo}" Content="Full msinfo32 report (slow: 1-3 min)" Margin="0,3" />
-                            <CheckBox IsChecked="{Binding LatencyTest}" Margin="0,3"
-                                      Content="Driver latency test, like LatencyMon (60 s, part of the stutter checks)" />
-                            <CheckBox IsChecked="{Binding LongThermal}" Margin="0,3"
-                                      Content="Record temperatures for 10 minutes (run a game or stress test meanwhile)" />
-                        </StackPanel>
-                    </Border>
+                                <TextBlock Text="LOGS" Style="{StaticResource GroupLabel}" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Event log window (days)" VerticalAlignment="Center" />
+                                    <ComboBox DockPanel.Dock="Right" HorizontalAlignment="Right" MinWidth="90"
+                                              ItemsSource="{Binding DayChoices}" SelectedItem="{Binding EventDays}" />
+                                </DockPanel>
+                                <CheckBox IsChecked="{Binding ExportEvtx}" Content="Export full .evtx logs for Event Viewer" Margin="0,3" />
+                                <CheckBox IsChecked="{Binding CopyDumps}" Content="Copy the newest crash minidumps" Margin="0,3" />
 
-                    <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-                        <StackPanel>
-                            <TextBlock Text="Save reports to" Style="{StaticResource SectionText}" Margin="0,0,0,8" />
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
-                                <TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}" />
-                            </DockPanel>
-                        </StackPanel>
+                                <DockPanel Margin="0,12,0,4">
+                                    <TextBlock Text="PARTS" Style="{StaticResource GroupLabel}" Margin="0" VerticalAlignment="Center" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="Reset" Command="{Binding ResetProfileCommand}" Padding="10,2" Margin="0,0,6,0"
+                                                ToolTip="Back to the parts the chosen check includes" />
+                                        <Button Content="All" Command="{Binding SelectAllCommand}" Padding="10,2" Margin="0,0,6,0" />
+                                        <Button Content="None" Command="{Binding SelectNoneCommand}" Padding="10,2" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding Sections}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsSelected}" Margin="0,3" VerticalContentAlignment="Top">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" />
+                                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" />
+                                                </StackPanel>
+                                            </CheckBox>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="SAVE REPORTS TO" Style="{StaticResource GroupLabel}" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
+                                    <TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Expander>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- Progress and findings -->
-            <Border Grid.Column="2" Style="{StaticResource Card}">
+            <!-- Overview, progress and results -->
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20,16">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0" Visibility="{Binding ShowIntro, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="How it works" Style="{StaticResource SectionText}" Margin="0,0,0,8" />
-                        <TextBlock TextWrapping="Wrap" LineHeight="20">
-                            1. Fill in the symptoms so the report has context.<LineBreak />
-                            2. Press Collect. It reads event logs, hardware, drive health, drivers, crashes, network, security and software. Nothing is changed.<LineBreak />
-                            3. Press Copy for Claude and paste into a chat, or upload the .zip from the report folder for the raw logs too.
-                        </TextBlock>
-                    </StackPanel>
+                    <!-- Before a run: what this check will do -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding ShowReady, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding SelectedProfile.Glyph}" FontFamily="{StaticResource IconFont}" FontSize="34"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding SelectedProfile.Name}" Style="{StaticResource HeaderText}" />
+                                        <Border Style="{StaticResource Chip}" Margin="10,0,0,0" VerticalAlignment="Center" Background="{StaticResource WarningBrush}" BorderThickness="0"
+                                                Visibility="{Binding IsCustom, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="Customised" Foreground="White" FontSize="11" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding SelectedProfile.BestFor}" Style="{StaticResource CaptionText}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="{Binding SelectedProfile.Description}" TextWrapping="Wrap" Margin="0,12,0,12" />
 
-                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Progress}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="2" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <DockPanel Margin="0,3,16,3" ToolTip="{Binding Detail}">
-                                    <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{Binding StateBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Elapsed}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StateText}" Foreground="{Binding StateBrush}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <WrapPanel Margin="0,0,0,8">
+                                <Border Style="{StaticResource Tile}">
+                                    <StackPanel>
+                                        <TextBlock Text="Time" Style="{StaticResource CaptionText}" />
+                                        <TextBlock Text="{Binding EstimateText}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Tile}">
+                                    <StackPanel>
+                                        <TextBlock Text="Covers" Style="{StaticResource CaptionText}" />
+                                        <TextBlock Text="{Binding SelectionText}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Tile}">
+                                    <StackPanel>
+                                        <TextBlock Text="Changes to the PC" Style="{StaticResource CaptionText}" />
+                                        <TextBlock Text="None, read-only" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Border>
+                            </WrapPanel>
+
+                            <!-- PawnIO hint -->
+                            <Border CornerRadius="8" Padding="12,10" Margin="0,4,0,8" BorderThickness="1" BorderBrush="{StaticResource InfoBrush}"
+                                    Visibility="{Binding ShowPawnIoHint, Converter={StaticResource BoolToVisibility}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Install PawnIO" Command="{Binding InstallPawnIoCommand}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xE9CA;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{StaticResource InfoBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <TextBlock TextWrapping="Wrap" VerticalAlignment="Center">
+                                        <Run Text="CPU, motherboard and RAM temperatures need the PawnIO driver." FontWeight="SemiBold" />
+                                        <Run Text="GPU and drive temperatures work without it. Skip it on PCs that play FACEIT games." />
+                                    </TextBlock>
                                 </DockPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                            </Border>
 
-                    <DockPanel Grid.Row="2" Margin="0,14,0,0" Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock DockPanel.Dock="Top" Text="{Binding FindingsHeader}" Style="{StaticResource SectionText}" Margin="0,0,0,8" />
+                            <TextBlock Text="WHAT IT CHECKS" Style="{StaticResource GroupLabel}" />
+                            <ItemsControl ItemsSource="{Binding IncludedSections}" ItemsPanel="{StaticResource Wrap}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource Chip}">
+                                            <TextBlock Text="{Binding}" FontSize="12" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="SETTINGS FOR THIS RUN" Style="{StaticResource GroupLabel}" />
+                            <ItemsControl ItemsSource="{Binding ExtrasSummary}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,2">
+                                            <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="12" Opacity="0.7" Margin="0,3,8,0" VerticalAlignment="Top" />
+                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="AFTERWARDS" Style="{StaticResource GroupLabel}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="20" Opacity="0.85">
+                                Press <Bold>Copy for Claude</Bold> and paste into a chat: it adds a prompt tuned for this check type. The report folder also has a .zip with the raw logs to upload.
+                            </TextBlock>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- During a run -->
+                    <DockPanel Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock Style="{StaticResource HeaderText}">
+                                <Run Text="Running: " /><Run Text="{Binding SelectedProfile.Name, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock Text="Parts run four at a time. Hover a part for details." Style="{StaticResource CaptionText}" />
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Progress}" ItemTemplate="{StaticResource ProgressTemplate}" ItemsPanel="{StaticResource TwoColumns}" />
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!-- After a run -->
+                    <DockPanel Visibility="{Binding ShowResults, Converter={StaticResource BoolToVisibility}}">
+                        <Border DockPanel.Dock="Top" CornerRadius="8" Padding="14,10" Margin="0,0,0,12" Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                BorderBrush="{Binding VerdictBrush}" BorderThickness="4,0,0,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <Run Text="Took " /><Run Text="{Binding DurationText, Mode=OneWay}" />
+                                </TextBlock>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Verdict}" Style="{StaticResource HeaderText}" Foreground="{Binding VerdictBrush}" />
+                                    <TextBlock Text="{Binding VerdictDetail}" Style="{StaticResource CaptionText}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <UniformGrid DockPanel.Dock="Top" Columns="4" Margin="0,0,-8,12">
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding CriticalCount}" Style="{StaticResource TileNumber}" Foreground="{StaticResource CriticalBrush}" />
+                                    <TextBlock Text="Critical" Style="{StaticResource CaptionText}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding WarningCount}" Style="{StaticResource TileNumber}" Foreground="{StaticResource WarningBrush}" />
+                                    <TextBlock Text="Warnings" Style="{StaticResource CaptionText}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding InfoCount}" Style="{StaticResource TileNumber}" Foreground="{StaticResource InfoBrush}" />
+                                    <TextBlock Text="Notes" Style="{StaticResource CaptionText}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Tile}" ToolTip="Parts that couldn't read everything. See Collection notes in the report.">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding GapCount}" Style="{StaticResource TileNumber}" />
+                                    <TextBlock Text="Parts with gaps" Style="{StaticResource CaptionText}" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <Expander DockPanel.Dock="Bottom" Margin="0,10,0,0" Header="Collection details: what ran and how long it took">
+                            <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding Progress}" ItemTemplate="{StaticResource ProgressTemplate}" ItemsPanel="{StaticResource TwoColumns}" Margin="0,6,0,0" />
+                            </ScrollViewer>
+                        </Expander>
+
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionText}" Margin="0,0,0,2" Text="{Binding FindingsHeader}" />
                         <TextBlock DockPanel.Dock="Top" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
                                    Text="Automatic checks: leads, not conclusions. The full evidence is in the report." />
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -228,17 +482,30 @@
                 <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Style="{StaticResource CaptionText}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Content="Copy for Claude" Command="{Binding CopyCommand}" Margin="0,0,8,0" Padding="14,6"
-                        ToolTip="Copies the report with an analysis prompt, ready to paste into Claude."
-                        Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}" />
+                <Button Content="New check" Command="{Binding NewCheckCommand}" Margin="0,0,16,0" Padding="14,6"
+                        ToolTip="Clear the results and go back to the check overview"
+                        Visibility="{Binding ShowResults, Converter={StaticResource BoolToVisibility}}" />
+                <Button Content="Open folder" Command="{Binding OpenFolderCommand}" Margin="0,0,8,0" Padding="14,6"
+                        Visibility="{Binding ShowResults, Converter={StaticResource BoolToVisibility}}" />
                 <Button Content="Open report" Command="{Binding OpenReportCommand}" Margin="0,0,8,0" Padding="14,6"
-                        Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}" />
-                <Button Content="Open folder" Command="{Binding OpenFolderCommand}" Margin="0,0,16,0" Padding="14,6"
-                        Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}" />
+                        Visibility="{Binding ShowResults, Converter={StaticResource BoolToVisibility}}" />
+                <Button Command="{Binding CopyCommand}" Padding="18,6" Style="{DynamicResource AccentButtonStyle}"
+                        ToolTip="Copies the report with an analysis prompt for this check type, ready to paste into Claude."
+                        Visibility="{Binding ShowResults, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="Copy for Claude" />
+                    </StackPanel>
+                </Button>
                 <Button Content="Cancel" Command="{Binding CancelCommand}" Padding="14,6"
                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}" />
-                <Button Content="Collect" Command="{Binding RunCommand}" Padding="22,6" Style="{DynamicResource AccentButtonStyle}"
-                        Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisibility}}" />
+                <Button Command="{Binding RunCommand}" Padding="22,6" Style="{DynamicResource AccentButtonStyle}"
+                        Visibility="{Binding ShowReady, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="Start check" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Grid>
     </Grid>

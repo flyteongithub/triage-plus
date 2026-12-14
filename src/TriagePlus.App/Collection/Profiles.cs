@@ -3,6 +3,14 @@ namespace TriagePlus.App.Collection;
 /// <summary>A preset of what to collect, picked from the "Check type" list or with --profile.</summary>
 internal sealed record Profile(string Id, string Name, string Description, IReadOnlySet<string> Sections, bool Dxdiag, string Prompt, int LatencySeconds = 0)
 {
+    /// <summary>Segoe Fluent / MDL2 icon for the check type card.</summary>
+    public string Glyph { get; init; } = "\uE9D9";
+
+    public string BestFor { get; init; } = string.Empty;
+
+    /// <summary>Typical run time with default options, in minutes.</summary>
+    public int Minutes { get; init; } = 3;
+
     public override string ToString() => Name;
 }
 
@@ -40,28 +48,43 @@ internal static class Profiles
     public static Profile General { get; } = new(
         "general",
         "General PC check",
-        "Customer PCs: crashes, errors, drive health, logs. Everything except the gaming stutter checks.",
+        "Crashes, freezes, errors, drive and battery health, temperatures, security and scam checks. Everything except the gaming stutter checks.",
         Collectors().Where(id => id != "stutter").ToHashSet(),
         Dxdiag: true,
-        GeneralPrompt);
+        GeneralPrompt)
+    {
+        Glyph = "\uE9D9",
+        BestFor = "Customer PCs and laptops, health checks",
+        Minutes = 3,
+    };
 
     public static Profile Gaming { get; } = new(
         "gaming",
         "Gaming PC (general + stutter)",
-        "The full general check plus the stutter and lag checks.",
+        "The full general check plus about 50 stutter and lag checks and a 60-second driver latency test.",
         Collectors().ToHashSet(),
         Dxdiag: true,
         GamingPrompt,
-        LatencySeconds: 60);
+        LatencySeconds: 60)
+    {
+        Glyph = "\uE7FC",
+        BestFor = "Gaming PCs, new builds before handover",
+        Minutes = 4,
+    };
 
     public static Profile Stutter { get; } = new(
         "stutter",
         "Stutter check only",
-        "Quick: just the stutter and lag checks, with the system and graphics basics.",
+        "Just the stutter and lag checks with system, graphics and temperature basics. Run it with the game closed, or open for the latency test.",
         new HashSet<string> { "system", "graphics", "thermals", "stutter" },
         Dxdiag: false,
         StutterPrompt,
-        LatencySeconds: 60);
+        LatencySeconds: 60)
+    {
+        Glyph = "\uEC4A",
+        BestFor = "Stutter, micro-stutter or lag complaints",
+        Minutes = 2,
+    };
 
     public static IReadOnlyList<Profile> All { get; } = [General, Gaming, Stutter];
 

@@ -20,15 +20,18 @@
 
 ## Download
 
-1. Get the `.exe` from **[Releases](https://github.com/flyteongithub/triage-plus/releases/latest)**: `win-x64` for most PCs, `win-arm64` for ARM laptops.
-2. Run it and accept the admin prompt. Nothing to install. Windows 10 or 11.
-3. It isn't code-signed, so on **"Windows protected your PC"** click **More info**, then **Run anyway**. Running it from an exFAT or FAT32 USB stick skips that prompt.
+From **[Releases](https://github.com/flyteongithub/triage-plus/releases/latest)**, Windows 10 or 11 (`arm64` files are for ARM laptops):
+
+- **Installer** (`TriagePlus-win-Setup.exe`): for shop and personal PCs. Adds a Start menu shortcut, offers to install PawnIO for CPU temperatures, and asks to update when a new version is out.
+- **Portable** (`TriagePlus-<version>-win-x64.exe`): for customer PCs. Nothing installed, never updates itself, leaves nothing behind.
+
+Neither is code-signed, so on **"Windows protected your PC"** click **More info**, then **Run anyway**. Triage+ asks for admin when it starts.
 
 ## Use
 
-Type the symptoms, press **Collect**, then **Copy for Claude**. Each run saves `report.md`, a `raw` folder (full logs, crash dumps, dxdiag, battery report) and a zip in `Triage+ Reports` next to the exe.
+Pick a check, type the symptoms (or leave them empty for a health check), press **Start check**, then **Copy for Claude**. The right-hand side shows what the chosen check covers, how long it takes and the settings for the run; afterwards it shows a verdict, counts and the findings. Each run saves `report.md`, a `raw` folder (full logs, crash dumps, dxdiag, battery report) and a zip in `Triage+ Reports`.
 
-Pick a **Check type** first:
+The check types:
 
 - **General PC check** (default): customer PCs. Crashes, errors, drive health, logs, everything below.
 - **Gaming PC**: the general check plus the stutter and lag checks.
@@ -38,14 +41,14 @@ From the command line: `TriagePlus.exe --cli --profile general|gaming|stutter`. 
 
 The stutter and lag checks cover about 40 things: power plan and power mode, CPU caps and core parking, HPET and timer tweaks, Memory Integrity, single-channel RAM and XMP/EXPO, refresh rate per monitor, monitor on the motherboard instead of the GPU, GPU temperature, PCIe lanes and clock limits (NVIDIA), Game Mode and background recording, game libraries on hard drives, TRIM, GPU and storage resets, DPC/interrupt load, RGB software, overlays, third-party antivirus, Wi-Fi signal and band, adapter power saving and a router/internet ping and jitter test. Gaming and stutter checks also run a 60-second driver latency trace like LatencyMon: the longest DPC and interrupt per driver, and hard page faults per program (`--latency <seconds>`, 0 to skip).
 
-Nothing on the PC is changed.
+Collecting changes nothing on the PC. The only things Triage+ installs are itself (with the installer) and PawnIO, and only when you say yes.
 
 ## What's in the report
 
 - **Findings:** automatic checks like a failing or full drive, worn battery, blue screens, driver problems, no antivirus or BitLocker being on
 - System, CPU, RAM sticks, GPU, monitors, BIOS, uptime, activation
 - Drive health (SMART and NVMe), free space
-- Temperatures, fans and power for CPU, GPU (core, hot spot, memory), drives, RAM and motherboard, with lowest and highest values. A 15-second sample by default; tick "Record temperatures for 10 minutes" (or `--thermal <seconds>`) and run a game or stress test for load temperatures. CPU, motherboard and RAM sensors need the free PawnIO driver (`winget install namazso.PawnIO`); Triage+ uses it if it's there but doesn't install it
+- Temperatures, fans and power for CPU, GPU (core, hot spot, memory), drives, RAM and motherboard, with lowest and highest values. A 15-second sample by default; tick "Record temperatures for 10 minutes" (or `--thermal <seconds>`) and run a game or stress test for load temperatures. CPU, motherboard and RAM sensors need the free PawnIO driver: the window offers to install it (it checks the download is signed by PawnIO's author), or use `winget install namazso.PawnIO`. FACEIT anti-cheat blocks PawnIO, so skip it on PCs that play FACEIT games
 - Blue screens, unexpected shutdowns, hardware (WHEA) and disk errors, program crashes, recent installs
 - Event log errors and warnings, grouped with counts
 - Network and DNS tests, Wi-Fi drops, proxy, hosts file
@@ -74,4 +77,4 @@ dotnet run --project src/TriagePlus.App
 
 ## Credits
 
-Sensor reading uses [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) and [TraceEvent](https://github.com/microsoft/perfview) (MIT).
+Sensor reading uses [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0), [Velopack](https://github.com/velopack/velopack) (MIT) and [TraceEvent](https://github.com/microsoft/perfview) (MIT).

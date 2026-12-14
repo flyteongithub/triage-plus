@@ -32,6 +32,13 @@ internal static class UiSnapshot
             await Settle(main);
             await SaveAt(main, 1180, 800, Path.Combine(folder, "main-idle-light.png"));
 
+            vm.SelectedProfile = Collection.Profiles.Gaming;
+            vm.LongThermal = true;
+            await Settle(main);
+            await SaveAt(main, 1180, 800, Path.Combine(folder, "main-idle-gaming-light.png"));
+            vm.LongThermal = false;
+            vm.SelectedProfile = Collection.Profiles.General;
+
             // A quick run with the fast parts only, so there are real findings to show.
             foreach (var s in vm.Sections)
             {

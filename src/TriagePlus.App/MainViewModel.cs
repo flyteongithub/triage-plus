@@ -90,6 +90,8 @@ internal sealed class ProgressItem(Collector collector) : ObservableObject
 
 internal sealed class FindingItem(Finding finding)
 {
+    public Severity Level { get; } = finding.Severity;
+
     public string Severity { get; } = finding.Severity.ToString().ToUpperInvariant();
 
     public string Title { get; } = $"{finding.Area}: {finding.Title}";
@@ -104,6 +106,13 @@ internal sealed class FindingItem(Finding finding)
         Core.Reporting.Severity.Warning => "WarningBrush",
         _ => "InfoBrush",
     }];
+}
+
+internal sealed class UpdateInfoView(Velopack.UpdateInfo info)
+{
+    public Velopack.UpdateInfo Info { get; } = info;
+
+    public string Version { get; } = info.TargetFullRelease.Version.ToString();
 }
 
 internal sealed class MainViewModel : ObservableObject
@@ -128,10 +137,19 @@ internal sealed class MainViewModel : ObservableObject
     private double progressValue;
     private RunResult? result;
     private CancellationTokenSource? cancel;
+    private bool pawnIoInstalled = PawnIo.IsInstalled();
+    private bool pawnIoBusy;
+    private UpdateInfoView? update;
+    private bool updating;
 
     public MainViewModel()
     {
         Sections = new(ReportRunner.All.Select(c => new SectionOption(c)));
+        foreach (var s in Sections)
+        {
+            s.PropertyChanged += (_, _) => RefreshOverview();
+        }
+
         ApplyProfile(selectedProfile);
         RunCommand = new AsyncCommand(RunAsync, () => !IsRunning && Sections.Any(s => s.IsSelected));
         CancelCommand = new RelayCommand(() => cancel?.Cancel(), () => IsRunning);
@@ -141,6 +159,247 @@ internal sealed class MainViewModel : ObservableObject
         OpenFolderCommand = new RelayCommand(() => Open(Result!.Folder), () => Result is not null);
         SelectAllCommand = new RelayCommand(() => SetAll(true), () => !IsRunning);
         SelectNoneCommand = new RelayCommand(() => SetAll(false), () => !IsRunning);
+        ResetProfileCommand = new RelayCommand(() => ApplyProfile(SelectedProfile), () => !IsRunning);
+        InstallPawnIoCommand = new AsyncCommand(() => InstallPawnIoAsync(null), () => !PawnIoInstalled && !pawnIoBusy);
+        UpdateCommand = new AsyncCommand(ApplyUpdateAsync, () => update is not null && !updating && !IsRunning);
+        NewCheckCommand = new RelayCommand(NewCheck, () => !IsRunning);
+    }
+
+    public ICommand ResetProfileCommand { get; }
+
+    public ICommand InstallPawnIoCommand { get; }
+
+    public ICommand UpdateCommand { get; }
+
+    public ICommand NewCheckCommand { get; }
+
+    // ---- Overview of the chosen check ----
+
+    public IReadOnlyList<string> IncludedSections => Sections.Where(s => s.IsSelected).Select(s => s.Title).ToList();
+
+    public bool IsCustom => !Sections.Where(s => s.IsSelected).Select(s => s.Collector.Id).ToHashSet().SetEquals(SelectedProfile.Sections);
+
+    public string SelectionText =>
+        $"{Sections.Count(s => s.IsSelected)} of {Sections.Count} parts" + (IsCustom ? " (changed by hand)" : string.Empty);
+
+    public string EstimateText
+    {
+        get
+        {
+            var minutes = IsCustom ? Math.Max(1, (int)Math.Ceiling(Sections.Count(s => s.IsSelected) / 5.0)) : SelectedProfile.Minutes;
+            if (LongThermal && Sections.Any(s => s.IsSelected && s.Collector.Id == "thermals"))
+            {
+                minutes = Math.Max(minutes, 11);
+            }
+
+            if (Sfc)
+            {
+                minutes = Math.Max(minutes, 5) + 10;
+            }
+
+            if (Msinfo)
+            {
+                minutes += 2;
+            }
+
+            return $"About {minutes} min";
+        }
+    }
+
+    public IReadOnlyList<string> ExtrasSummary
+    {
+        get
+        {
+            var list = new List<string>();
+            var ids = Sections.Where(s => s.IsSelected).Select(s => s.Collector.Id).ToHashSet();
+            if (ids.Contains("stutter"))
+            {
+                list.Add(LatencyTest ? "60-second driver latency test (like LatencyMon)" : "Latency test off");
+            }
+
+            if (ids.Contains("thermals"))
+            {
+                list.Add(LongThermal ? "10-minute temperature recording: start a game or stress test after pressing Start" : "15-second temperature snapshot (near idle)");
+            }
+
+            list.Add($"Event logs from the last {EventDays} day{(EventDays == 1 ? string.Empty : "s")}" + (ExportEvtx ? ", with .evtx exports" : string.Empty));
+            if (Dxdiag)
+            {
+                list.Add("DirectX diagnostics");
+            }
+
+            if (Sfc)
+            {
+                list.Add("System file check (sfc /verifyonly)");
+            }
+
+            if (Msinfo)
+            {
+                list.Add("Full msinfo32 report");
+            }
+
+            return list;
+        }
+    }
+
+    public bool ShowPawnIoHint => !PawnIoInstalled && Sections.Any(s => s.IsSelected && s.Collector.Id == "thermals");
+
+    public bool PawnIoInstalled
+    {
+        get => pawnIoInstalled;
+        private set
+        {
+            if (SetProperty(ref pawnIoInstalled, value))
+            {
+                OnPropertyChanged(nameof(ShowPawnIoHint));
+            }
+        }
+    }
+
+    private void RefreshOverview()
+    {
+        OnPropertyChanged(nameof(IncludedSections));
+        OnPropertyChanged(nameof(IsCustom));
+        OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(EstimateText));
+        OnPropertyChanged(nameof(ExtrasSummary));
+        OnPropertyChanged(nameof(ShowPawnIoHint));
+    }
+
+    private bool SetOption<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (!SetProperty(ref field, value, name))
+        {
+            return false;
+        }
+
+        RefreshOverview();
+        return true;
+    }
+
+    // ---- Results overview ----
+
+    public int CriticalCount => Findings.Count(f => f.Level == Severity.Critical);
+
+    public int WarningCount => Findings.Count(f => f.Level == Severity.Warning);
+
+    public int InfoCount => Findings.Count(f => f.Level == Severity.Info);
+
+    public int GapCount => Progress.Count(p => p.State is not CollectorState.Done);
+
+    public string DurationText => Result is null ? string.Empty : Format.Duration(Result.Document.Duration);
+
+    public string Verdict => Result is null ? string.Empty
+        : CriticalCount > 0 ? "Needs attention"
+        : WarningCount > 0 ? "Some things to check"
+        : "Nothing flagged";
+
+    public string VerdictDetail => Result is null ? string.Empty
+        : CriticalCount > 0 ? "Critical findings below. Copy for Claude for a full diagnosis."
+        : WarningCount > 0 ? "Warnings below are leads, not conclusions. Copy for Claude to weigh them."
+        : "The automatic checks found nothing. Copy for Claude for a second look at the full report.";
+
+    public Brush VerdictBrush => (Brush)Application.Current.Resources[CriticalCount > 0 ? "CriticalBrush" : WarningCount > 0 ? "WarningBrush" : "GoodBrush"];
+
+    public bool ShowReady => !IsRunning && Result is null;
+
+    public bool ShowResults => !IsRunning && Result is not null;
+
+    private void RefreshResults()
+    {
+        foreach (var name in new[] { nameof(CriticalCount), nameof(WarningCount), nameof(InfoCount), nameof(GapCount), nameof(DurationText), nameof(Verdict), nameof(VerdictDetail), nameof(VerdictBrush), nameof(ShowReady), nameof(ShowResults), nameof(HasFindings), nameof(FindingsHeader) })
+        {
+            OnPropertyChanged(name);
+        }
+    }
+
+    private void NewCheck()
+    {
+        Result = null;
+        Findings.Clear();
+        Progress.Clear();
+        ProgressValue = 0;
+        Status = "Ready. Nothing on this PC is changed: Triage+ only reads.";
+        RefreshResults();
+    }
+
+    // ---- PawnIO and updates ----
+
+    /// <summary>After the window opens: offer PawnIO once on installed copies, then look for an update.</summary>
+    public async Task StartupChecksAsync(Window owner)
+    {
+        if (Updater.IsInstalled && !PawnIoInstalled && !PawnIo.Asked)
+        {
+            PawnIo.Asked = true;
+            var answer = MessageBox.Show(owner, "Install PawnIO now?\n\n" + PawnIo.Explanation + "\n\nYou can also install it later from the Triage+ window.",
+                "Triage+: CPU temperatures", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Yes)
+            {
+                await InstallPawnIoAsync(owner, confirmed: true);
+            }
+        }
+
+        var found = await Updater.CheckAsync();
+        if (found is null)
+        {
+            return;
+        }
+
+        update = new UpdateInfoView(found);
+        OnPropertyChanged(nameof(HasUpdate));
+        OnPropertyChanged(nameof(UpdateText));
+        CommandManager.InvalidateRequerySuggested();
+        if (!IsRunning && MessageBox.Show(owner, $"Triage+ {update.Version} is available (this is {ReportRunner.Version}).\n\nUpdate now? Triage+ will restart.",
+                "Triage+ update", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+        {
+            await ApplyUpdateAsync();
+        }
+    }
+
+    public bool HasUpdate => update is not null;
+
+    public string UpdateText => update is null ? string.Empty : $"Update to {update.Version}";
+
+    private async Task ApplyUpdateAsync()
+    {
+        if (update is null || IsRunning)
+        {
+            return;
+        }
+
+        updating = true;
+        try
+        {
+            Status = $"Downloading Triage+ {update.Version}…";
+            await Updater.DownloadAndRestartAsync(update.Info, p => Application.Current.Dispatcher.Invoke(() => Status = $"Downloading Triage+ {update.Version}… {p}%"));
+        }
+        catch (Exception ex)
+        {
+            Status = $"The update failed: {ex.Message}";
+        }
+        finally
+        {
+            updating = false;
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private async Task InstallPawnIoAsync(Window? owner, bool confirmed = false)
+    {
+        owner ??= Application.Current.MainWindow;
+        if (!confirmed && MessageBox.Show(owner, "Install PawnIO?\n\n" + PawnIo.Explanation, "Triage+: CPU temperatures", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        pawnIoBusy = true;
+        CommandManager.InvalidateRequerySuggested();
+        Status = "Installing PawnIO…";
+        var error = await PawnIo.InstallAsync();
+        pawnIoBusy = false;
+        PawnIoInstalled = PawnIo.IsInstalled();
+        Status = error is null && PawnIoInstalled ? "PawnIO is installed. CPU, motherboard and RAM temperatures will be in the next report." : $"PawnIO wasn't installed. {error}";
+        CommandManager.InvalidateRequerySuggested();
     }
 
     public string ComputerName { get; } = Environment.MachineName;
@@ -185,6 +444,7 @@ internal sealed class MainViewModel : ObservableObject
             {
                 ApplyProfile(value);
                 OnPropertyChanged(nameof(ProfileDescription));
+                RefreshOverview();
             }
         }
     }
@@ -197,21 +457,21 @@ internal sealed class MainViewModel : ObservableObject
 
     public string? Symptoms { get => symptoms; set => SetProperty(ref symptoms, value); }
 
-    public int EventDays { get => eventDays; set => SetProperty(ref eventDays, value); }
+    public int EventDays { get => eventDays; set => SetOption(ref eventDays, value); }
 
-    public bool ExportEvtx { get => exportEvtx; set => SetProperty(ref exportEvtx, value); }
+    public bool ExportEvtx { get => exportEvtx; set => SetOption(ref exportEvtx, value); }
 
     public bool CopyDumps { get => copyDumps; set => SetProperty(ref copyDumps, value); }
 
-    public bool Dxdiag { get => dxdiag; set => SetProperty(ref dxdiag, value); }
+    public bool Dxdiag { get => dxdiag; set => SetOption(ref dxdiag, value); }
 
-    public bool Sfc { get => sfc; set => SetProperty(ref sfc, value); }
+    public bool Sfc { get => sfc; set => SetOption(ref sfc, value); }
 
-    public bool Msinfo { get => msinfo; set => SetProperty(ref msinfo, value); }
+    public bool Msinfo { get => msinfo; set => SetOption(ref msinfo, value); }
 
-    public bool LatencyTest { get => latencyTest; set => SetProperty(ref latencyTest, value); }
+    public bool LatencyTest { get => latencyTest; set => SetOption(ref latencyTest, value); }
 
-    public bool LongThermal { get => longThermal; set => SetProperty(ref longThermal, value); }
+    public bool LongThermal { get => longThermal; set => SetOption(ref longThermal, value); }
 
     public string OutputFolder { get => outputFolder; set => SetProperty(ref outputFolder, value); }
 
@@ -223,6 +483,8 @@ internal sealed class MainViewModel : ObservableObject
             if (SetProperty(ref isRunning, value))
             {
                 OnPropertyChanged(nameof(IsIdle));
+                OnPropertyChanged(nameof(ShowReady));
+                OnPropertyChanged(nameof(ShowResults));
             }
         }
     }
@@ -242,6 +504,7 @@ internal sealed class MainViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(HasResult));
                 OnPropertyChanged(nameof(ShowIntro));
+                RefreshResults();
             }
         }
     }
@@ -320,8 +583,7 @@ internal sealed class MainViewModel : ObservableObject
                 Findings.Add(new FindingItem(f));
             }
 
-            OnPropertyChanged(nameof(HasFindings));
-            OnPropertyChanged(nameof(FindingsHeader));
+            RefreshResults();
             ProgressValue = 100;
             var critical = Result.Document.Findings.Count(f => f.Severity == Severity.Critical);
             var warnings = Result.Document.Findings.Count(f => f.Severity == Severity.Warning);
