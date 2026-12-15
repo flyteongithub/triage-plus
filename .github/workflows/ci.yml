@@ -91,7 +91,10 @@ jobs:
         shell: pwsh
         run: |
           $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.7.1' }
-          dotnet tool install -g vpk --version 1.2.161
+          # vpk must match the Velopack library the app is built with, so read its version from the project.
+          $vpk = ([xml](Get-Content src/TriagePlus.App/TriagePlus.App.csproj)).Project.ItemGroup.PackageReference |
+            Where-Object { $_.Include -eq 'Velopack' } | Select-Object -First 1 -ExpandProperty Version
+          dotnet tool install -g vpk --version $vpk
           foreach ($pair in @(@('win-x64', 'win'), @('win-arm64', 'win-arm64'))) {
             $rid, $channel = $pair
             vpk pack --packId TriagePlus --packVersion $version --packDir "publish/$rid" --mainExe TriagePlus.exe `
