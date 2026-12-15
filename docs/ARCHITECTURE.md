@@ -31,4 +31,4 @@ Each area is a `Collector` in `src/TriagePlus.App/Collectors` with an id, a titl
 
 ## Installing and updating
 
-The portable exe is a self-contained single file. The installer and updates use Velopack: CI packs both on a published release and attaches the update feed, which installed copies check on launch. The exe asks for admin itself so the installer can start it.
+The portable exe is a self-contained single file. `installer/TriagePlus.iss` (Inno Setup) wraps it in a normal setup with install location, shortcuts, an optional PawnIO install and an update setting. On launch Triage+ checks GitHub's latest release; an installed copy downloads `TriagePlus-Setup-<arch>.exe` and runs it silently, which closes, updates and reopens the app.

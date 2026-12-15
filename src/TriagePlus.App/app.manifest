@@ -2,7 +2,7 @@
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="TriagePlus.app" />
 
-  <!-- Admin is needed for most checks; App.OnStartup relaunches elevated, so Velopack can start the exe without a UAC failure. -->
+  <!-- Admin is needed for most checks; App.OnStartup relaunches elevated, and Triage+ still opens if UAC is declined. -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">

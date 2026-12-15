@@ -24,13 +24,6 @@ internal static partial class PawnIo
         return service is not null || uninstall is not null;
     }
 
-    /// <summary>Asked once per Windows user on installed copies; the main window still offers it afterwards.</summary>
-    public static bool Asked
-    {
-        get => Registry.GetValue(@"HKEY_CURRENT_USER\Software\TriagePlus", "PawnIoAsked", null) is 1;
-        set => Registry.SetValue(@"HKEY_CURRENT_USER\Software\TriagePlus", "PawnIoAsked", value ? 1 : 0, RegistryValueKind.DWord);
-    }
-
     public const string Explanation =
         "PawnIO is a free, signed driver that lets Triage+ read CPU, motherboard and RAM temperatures. "
         + "LibreHardwareMonitor and Fan Control use it too.\n\n"

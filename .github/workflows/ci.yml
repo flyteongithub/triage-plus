@@ -33,7 +33,7 @@ jobs:
       - name: Publish x64 and ARM64
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.8.0' }
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.9.0' }
           foreach ($rid in 'win-x64', 'win-arm64') {
             dotnet publish src/TriagePlus.App/TriagePlus.App.csproj `
               --configuration Release --runtime $rid --self-contained `
@@ -87,29 +87,39 @@ jobs:
           }
           if ($p.ExitCode -ne 0) { exit 1 }
 
-      - name: Build the installers (Velopack)
+      - name: Build the installers (Inno Setup)
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.8.0' }
-          # vpk must match the Velopack library the app is built with, so read its version from the project.
-          $vpk = ([xml](Get-Content src/TriagePlus.App/TriagePlus.App.csproj)).Project.ItemGroup.PackageReference |
-            Where-Object { $_.Include -eq 'Velopack' } | Select-Object -First 1 -ExpandProperty Version
-          dotnet tool install -g vpk --version $vpk
-          foreach ($pair in @(@('win-x64', 'win'), @('win-arm64', 'win-arm64'))) {
-            $rid, $channel = $pair
-            vpk pack --packId TriagePlus --packVersion $version --packDir "publish/$rid" --mainExe TriagePlus.exe `
-              --packTitle 'Triage+' --packAuthors 'flyteongithub' --icon src/TriagePlus.App/Assets/TriagePlus.ico `
-              --runtime $rid --channel $channel --noPortable --skipVeloAppCheck --outputDir velopack
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.9.0' }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          foreach ($arch in 'x64', 'arm64') {
+            & $iscc /Q "/DAppVersion=$version" "/DArch=$arch" "/DSourceExe=..\publish\win-$arch\TriagePlus.exe" installer\TriagePlus.iss
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          Get-ChildItem velopack | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+          Get-ChildItem out | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      - name: Install and uninstall silently
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\TriagePlusInstall"
+          Start-Process out\TriagePlus-Setup-x64.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$dir", '/TASKS=desktopicon,updates' -Wait
+          if (-not (Test-Path "$dir\TriagePlus.exe")) { throw 'TriagePlus.exe was not installed' }
+          if (-not (Test-Path "$dir\unins000.exe")) { throw 'No uninstaller' }
+          $key = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F0B9C2E-3E7A-4B8E-9D52-7A1C4E2B9F31}_is1'
+          "Installed: $($key.DisplayName) $($key.DisplayVersion) by $($key.Publisher)"
+          if ((Get-ItemProperty 'HKLM:\Software\flyte\Triage+').CheckUpdates -ne 1) { throw 'Update setting missing' }
+          Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path "$dir\TriagePlus.exe") { throw 'Uninstall left the exe behind' }
+          'Install and uninstall OK'
 
       - uses: actions/upload-artifact@v7
         with:
           name: TriagePlus-exe
           path: |
             TriagePlus-*.exe
-            velopack/*Setup.exe
+            out/TriagePlus-Setup-*.exe
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -123,6 +133,6 @@ jobs:
         if: github.event_name == 'release'
         shell: pwsh
         run: |
-          # Portable exes, plus the installers and the update feed installed copies read (releases.<channel>.json and .nupkg).
+          # Portable exes and the installers; installed copies update from TriagePlus-Setup-<arch>.exe.
           gh release upload $env:GITHUB_REF_NAME (Get-ChildItem TriagePlus-*.exe).FullName --clobber
-          gh release upload $env:GITHUB_REF_NAME (Get-ChildItem velopack -File).FullName --clobber
+          gh release upload $env:GITHUB_REF_NAME (Get-ChildItem out\TriagePlus-Setup-*.exe).FullName --clobber

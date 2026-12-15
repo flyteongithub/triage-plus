@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Threading;
 using TriagePlus.App.Views;
 using TriagePlus.App.Windows;
-using Velopack;
 
 namespace TriagePlus.App;
 
@@ -14,9 +13,6 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
-        // Velopack runs the exe with special arguments while installing, updating and uninstalling; this handles them and exits.
-        VelopackApp.Build().SetArgs(e.Args).Run();
-
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandledException;
 
@@ -33,7 +29,7 @@ public partial class App : Application
             return;
         }
 
-        // The exe asks for admin itself rather than through its manifest, so the installer and updater can start it normally.
+        // The exe asks for admin itself rather than through its manifest, so it can open without admin when UAC is declined.
         if (!Native.IsAdministrator() && !e.Args.Contains(NoElevateFlag) && RelaunchElevated(e.Args))
         {
             Shutdown();

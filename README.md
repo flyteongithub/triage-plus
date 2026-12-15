@@ -22,8 +22,8 @@
 
 From **[Releases](https://github.com/flyteongithub/triage-plus/releases/latest)**, Windows 10 or 11 (`arm64` files are for ARM laptops):
 
-- **Installer** (`TriagePlus-win-Setup.exe`): adds a Start menu shortcut, offers to install PawnIO for CPU temperatures and asks to update when there's a new version.
-- **Portable** (`TriagePlus-<version>-win-x64.exe`): nothing installed, never updates itself. Best for other people's PCs.
+- **Installer** (`TriagePlus-Setup-x64.exe`): a normal Windows setup. Choose where to install, shortcuts, PawnIO for CPU temperatures and update checks. Installed copies ask to update when a new version is out.
+- **Portable** (`TriagePlus-<version>-win-x64.exe`): nothing installed. Shows when a new version is out but doesn't update itself. Best for other people's PCs.
 
 Neither is code-signed, so on **"Windows protected your PC"** click **More info**, then **Run anyway**.
 
@@ -57,7 +57,7 @@ Each run saves `report.md`, a `raw` folder (full logs, crash dumps, dxdiag, batt
 - Installed programs, startup items, services and update history
 - **Stutter checks** (Gaming and Stutter): about 50 settings and drivers known to cause stutter, plus a 60-second driver latency test like LatencyMon
 
-CPU, motherboard and RAM temperatures need the free [PawnIO](https://github.com/namazso/PawnIO.Setup) driver. Triage+ offers to install it and checks the download is signed by its author. FACEIT anti-cheat blocks PawnIO, so skip it on PCs that play FACEIT games.
+CPU, motherboard and RAM temperatures need the free [PawnIO](https://github.com/namazso/PawnIO.Setup) driver. The installer (or the button in Triage+) installs it after checking the download is signed by its author. FACEIT anti-cheat blocks PawnIO, so skip it on PCs that play FACEIT games.
 
 ## Command line
 
@@ -80,4 +80,4 @@ dotnet run --project src/TriagePlus.App
 
 ## Licence
 
-[MIT](LICENSE). Not affiliated with Microsoft. Uses [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0), [Velopack](https://github.com/velopack/velopack) (MIT) and [TraceEvent](https://github.com/microsoft/perfview) (MIT).
+[MIT](LICENSE). Not affiliated with Microsoft. Uses [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) and [TraceEvent](https://github.com/microsoft/perfview) (MIT).

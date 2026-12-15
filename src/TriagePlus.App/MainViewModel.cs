@@ -108,13 +108,6 @@ internal sealed class FindingItem(Finding finding)
     }];
 }
 
-internal sealed class UpdateInfoView(Velopack.UpdateInfo info)
-{
-    public Velopack.UpdateInfo Info { get; } = info;
-
-    public string Version { get; } = info.TargetFullRelease.Version.ToString();
-}
-
 internal sealed class MainViewModel : ObservableObject
 {
     private Profile selectedProfile = Profiles.General;
@@ -139,7 +132,7 @@ internal sealed class MainViewModel : ObservableObject
     private CancellationTokenSource? cancel;
     private bool pawnIoInstalled = PawnIo.IsInstalled();
     private bool pawnIoBusy;
-    private UpdateInfoView? update;
+    private UpdateInfo? update;
     private bool updating;
 
     public MainViewModel()
@@ -325,18 +318,12 @@ internal sealed class MainViewModel : ObservableObject
 
     // ---- PawnIO and updates ----
 
-    /// <summary>After the window opens: offer PawnIO once on installed copies, then look for an update.</summary>
+    /// <summary>After the window opens: look for a newer release. The installer already offered PawnIO.</summary>
     public async Task StartupChecksAsync(Window owner)
     {
-        if (Updater.IsInstalled && !PawnIoInstalled && !PawnIo.Asked)
+        if (!Updater.CheckOnLaunch)
         {
-            PawnIo.Asked = true;
-            var answer = MessageBox.Show(owner, "Install PawnIO now?\n\n" + PawnIo.Explanation + "\n\nYou can also install it later from the Triage+ window.",
-                "Triage+: CPU temperatures", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (answer == MessageBoxResult.Yes)
-            {
-                await InstallPawnIoAsync(owner, confirmed: true);
-            }
+            return;
         }
 
         var found = await Updater.CheckAsync();
@@ -345,20 +332,34 @@ internal sealed class MainViewModel : ObservableObject
             return;
         }
 
-        update = new UpdateInfoView(found);
+        update = found;
         OnPropertyChanged(nameof(HasUpdate));
         OnPropertyChanged(nameof(UpdateText));
         CommandManager.InvalidateRequerySuggested();
-        if (!IsRunning && MessageBox.Show(owner, $"Triage+ {update.Version} is available (this is {ReportRunner.Version}).\n\nUpdate now? Triage+ will restart.",
-                "Triage+ update", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+
+        if (IsRunning)
         {
-            await ApplyUpdateAsync();
+            return;
+        }
+
+        if (Updater.IsInstalled && found.InstallerUrl is not null)
+        {
+            if (MessageBox.Show(owner, $"Triage+ {found.Version} is available (this is {Updater.Current}).\n\nUpdate now? Triage+ closes, updates and opens again.",
+                    "Triage+ update", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+            {
+                await ApplyUpdateAsync();
+            }
+        }
+        else
+        {
+            Status = $"Triage+ {found.Version} is out. Use the button at the top to get it.";
         }
     }
 
     public bool HasUpdate => update is not null;
 
-    public string UpdateText => update is null ? string.Empty : $"Update to {update.Version}";
+    public string UpdateText => update is null ? string.Empty
+        : Updater.IsInstalled && update.InstallerUrl is not null ? $"Update to {update.Version}" : $"Get {update.Version}";
 
     private async Task ApplyUpdateAsync()
     {
@@ -367,11 +368,21 @@ internal sealed class MainViewModel : ObservableObject
             return;
         }
 
+        if (!Updater.IsInstalled || update.InstallerUrl is null)
+        {
+            Process.Start(new ProcessStartInfo(update.PageUrl) { UseShellExecute = true });
+            return;
+        }
+
         updating = true;
+        CommandManager.InvalidateRequerySuggested();
         try
         {
-            Status = $"Downloading Triage+ {update.Version}…";
-            await Updater.DownloadAndRestartAsync(update.Info, p => Application.Current.Dispatcher.Invoke(() => Status = $"Downloading Triage+ {update.Version}… {p}%"));
+            var version = update.Version;
+            Status = $"Downloading Triage+ {version}…";
+            await Updater.InstallAsync(update, p => Application.Current.Dispatcher.Invoke(() => Status = $"Downloading Triage+ {version}… {p}%"));
+            Status = $"Installing Triage+ {version}…";
+            Application.Current.Shutdown();
         }
         catch (Exception ex)
         {
