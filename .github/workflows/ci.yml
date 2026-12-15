@@ -33,7 +33,7 @@ jobs:
       - name: Publish x64 and ARM64
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.7.1' }
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.8.0' }
           foreach ($rid in 'win-x64', 'win-arm64') {
             dotnet publish src/TriagePlus.App/TriagePlus.App.csproj `
               --configuration Release --runtime $rid --self-contained `
@@ -90,7 +90,7 @@ jobs:
       - name: Build the installers (Velopack)
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.7.1' }
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.8.0' }
           # vpk must match the Velopack library the app is built with, so read its version from the project.
           $vpk = ([xml](Get-Content src/TriagePlus.App/TriagePlus.App.csproj)).Project.ItemGroup.PackageReference |
             Where-Object { $_.Include -eq 'Velopack' } | Select-Object -First 1 -ExpandProperty Version

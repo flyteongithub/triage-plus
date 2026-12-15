@@ -29,6 +29,7 @@ internal static class Cli
           --profile <name>      general  General PC check (default): everything except stutter checks
                                 gaming   General check plus the stutter and lag checks
                                 stutter  Stutter check only: system, graphics, temperatures and stutter checks
+                                storage  Storage check: drives, disk errors, related crashes
                                 thermal  Temperature check: system and temperatures, 10-minute recording
           --latency <seconds>   Driver latency trace length (LatencyMon-style; default 60 for
                                 gaming and stutter, 0 to skip)

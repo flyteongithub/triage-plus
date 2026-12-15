@@ -37,6 +37,7 @@ Each run saves `report.md`, a `raw` folder (full logs, crash dumps, dxdiag, batt
 
 | Check type | For | Time |
 |---|---|---|
+| Storage check | Failing, slow or full drives | ~2 min |
 | General PC check | Crashes, freezes, errors, health checks | ~3 min |
 | Gaming PC | General check plus stutter and lag checks | ~4 min |
 | Stutter check only | Stutter, micro-stutter or lag | ~2 min |
@@ -46,7 +47,7 @@ Each run saves `report.md`, a `raw` folder (full logs, crash dumps, dxdiag, batt
 
 - **Findings**: failing or full drives, worn batteries, blue screens, driver problems, overheating and more, each with what to check
 - System, CPU, RAM, GPU, monitors, BIOS, uptime and activation
-- Drive health (SMART and NVMe) and free space
+- Drive health (SMART and NVMe), free space and TRIM
 - Temperatures, fans and power, judged against the CPU and GPU load measured at the time
 - Blue screens, unexpected shutdowns, hardware errors, program crashes and recent changes
 - Event log errors and warnings, grouped with counts
@@ -61,7 +62,7 @@ CPU, motherboard and RAM temperatures need the free [PawnIO](https://github.com/
 ## Command line
 
 ```
-TriagePlus.exe --cli --profile general|gaming|stutter|thermal --symptoms "..." --out D:\Reports
+TriagePlus.exe --cli --profile storage|general|gaming|stutter|thermal --symptoms "..." --out D:\Reports
 ```
 
 `--cli --help` lists every option.

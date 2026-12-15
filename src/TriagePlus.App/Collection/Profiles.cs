@@ -53,6 +53,10 @@ internal static class Profiles
         + "whether fans respond, and what to change (cooler mounting, paste, fan curves, airflow, dust), in order of likely impact. "
         + "If the load was too light to judge cooling, say so and how to re-test (the 10-minute recording with a game or stress test such as Cinebench, OCCT or FurMark).\n\n";
 
+    private const string StoragePrompt =
+        Rules + "Focus: drives and data. For each drive say whether it's healthy, wearing or failing, with the SMART or NVMe values and disk or file system events that show it. "
+        + "Say whether the data is at risk and whether to back up or clone first, what to replace, and what else could cause the symptoms (cable, port, controller driver, full drive, TRIM off, heat).\n\n";
+
     public static Profile General { get; } = new(
         "general",
         "General PC check",
@@ -108,7 +112,20 @@ internal static class Profiles
         ThermalSeconds = 600,
     };
 
-    public static IReadOnlyList<Profile> All { get; } = [General, Gaming, Stutter, Thermal];
+    public static Profile Storage { get; } = new(
+        "storage",
+        "Storage check",
+        "Drive health (SMART and NVMe), disk and file system errors, crashes they cause, drive temperatures, free space and TRIM.",
+        new HashSet<string> { "system", "storage", "thermals", "stability", "events", "health" },
+        Dxdiag: false,
+        StoragePrompt)
+    {
+        Glyph = "\uEDA2",
+        BestFor = "Failing, slow or full drives, before data recovery or cloning",
+        Minutes = 2,
+    };
+
+    public static IReadOnlyList<Profile> All { get; } = [Storage, General, Gaming, Stutter, Thermal];
 
     public static Profile? Find(string id) => All.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 

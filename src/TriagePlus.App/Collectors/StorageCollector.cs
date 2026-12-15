@@ -19,7 +19,7 @@ internal sealed class StorageCollector : Collector
 
     public override string Summary => "Drive health, SMART / NVMe wear and errors, temperatures, free space";
 
-    public override Task CollectAsync(CollectorContext ctx)
+    public override async Task CollectAsync(CollectorContext ctx)
     {
         var s = ctx.Section;
         var disks = new List<DiskRow>();
@@ -285,7 +285,18 @@ internal sealed class StorageCollector : Collector
             }
         });
 
-        return Task.CompletedTask;
+        // TRIM keeps SSDs fast; tweak tools sometimes turn it off.
+        var trim = await ctx.RunAsync("fsutil.exe", "behavior query DisableDeleteNotify", TimeSpan.FromSeconds(15));
+        if (trim.Ok)
+        {
+            var off = System.Text.RegularExpressions.Regex.IsMatch(trim.Output, @"NTFS\s+DisableDeleteNotify\s*=\s*1");
+            s.Text($"- SSD TRIM: {(off ? "Off" : "On")}");
+            if (off)
+            {
+                ctx.Finding(Severity.Warning, "Storage", "SSD TRIM is turned off",
+                    "SSDs slow down over time without it. Turn it back on: fsutil behavior set DisableDeleteNotify 0");
+            }
+        }
     }
 
     private static string OperationalStatus(ushort code) => code switch
