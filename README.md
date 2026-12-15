@@ -3,7 +3,7 @@
   Triage+
 </h1>
 
-<p align="center">Collects a Windows PC's logs and system info into one report you can paste into the AI chat of your choice.</p>
+<p align="center">Collects a Windows PC's logs, health and temperatures into one report to paste into the AI chat of your choice.</p>
 
 <p align="center">
   <a href="https://github.com/flyteongithub/triage-plus/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/flyteongithub/triage-plus?include_prereleases&label=download"></a>
