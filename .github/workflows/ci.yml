@@ -104,14 +104,14 @@ jobs:
           }
           Get-ChildItem velopack | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TriagePlus-exe
           path: |
             TriagePlus-*.exe
             velopack/*Setup.exe
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ci-report-and-screenshots
