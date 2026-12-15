@@ -106,7 +106,18 @@ internal static class UiSnapshot
         using (var context = visual.RenderOpen())
         {
             context.DrawRectangle(background, null, new Rect(0, 0, width, height));
-            context.DrawRectangle(new VisualBrush(content), null, new Rect(0, 0, width, height));
+
+            // A brush stretches everything the visual draws into the rectangle, including parts
+            // scrolled out of view, which squashes the picture. Draw exactly the window's area,
+            // worked out in the parent's coordinates so the layout transform is included.
+            var brush = new VisualBrush(content);
+            if (VisualTreeHelper.GetParent(content) is Visual parent)
+            {
+                brush.ViewboxUnits = BrushMappingMode.Absolute;
+                brush.Viewbox = content.TransformToAncestor(parent).TransformBounds(new Rect(0, 0, width, height));
+            }
+
+            context.DrawRectangle(brush, null, new Rect(0, 0, width, height));
         }
 
         var bitmap = new RenderTargetBitmap(
